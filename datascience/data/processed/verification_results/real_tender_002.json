@@ -1,0 +1,120 @@
+{
+    "scenario_id": "real_tender_002",
+    "tender_file": "tender_002_cover_details.json",
+    "compliance_status": "NON_COMPLIANT",
+    "summary": {
+        "total_requirements": 13,
+        "missing_documents": 13,
+        "documents_requiring_review": 0,
+        "failed_consistency_checks": 0,
+        "consistency_checks_requiring_review": 0
+    },
+    "document_requirements": [
+        {
+            "description": "Scanned copy of remittance details of EMD Payment",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Tender Acceptance Letter(Annexure B)",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Copy of Contractor Registration details regarding class and its renewal for current validity",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Experience Certificate as per MTF",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Proprietorship Affidavit/Title Deed of Firm, Power of Attorney etc. as per MTF",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Copies of GST Registration Certificate and PAN Card",
+            "document_type": "pan",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "Required document has not been submitted."
+        },
+        {
+            "description": "Copies of GST Registration Certificate and PAN Card",
+            "document_type": "gst",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "Required document has not been submitted."
+        },
+        {
+            "description": "Copy of Financial Turnover certificate for previous three years issued by Chartered Accountant",
+            "document_type": "turnover",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "Required document has not been submitted."
+        },
+        {
+            "description": "Copy of valid Electrical Contractor License obtained from the state licensing board",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned copy of Technical Bid document signed by the contractor",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Annexure III and any other document as required by the NIT",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "BoQ",
+            "document_type": "other",
+            "cover": "Finance",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned copy of Price Bid signed",
+            "document_type": "other",
+            "cover": "Finance",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        }
+    ],
+    "consistency_checks": [],
+    "authenticity_verified": false
+}

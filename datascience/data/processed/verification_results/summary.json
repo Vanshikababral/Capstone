@@ -1,0 +1,35 @@
+{
+  "total_scenarios": 4,
+  "matched_expected_status": 4,
+  "all_expected_statuses_matched": true,
+  "scenarios": [
+    {
+      "scenario_id": "real_tender_001",
+      "expected_status": "NON_COMPLIANT",
+      "actual_status": "NON_COMPLIANT",
+      "matched": true,
+      "result_file": "data\\processed\\verification_results\\real_tender_001.json"
+    },
+    {
+      "scenario_id": "real_tender_002",
+      "expected_status": "NON_COMPLIANT",
+      "actual_status": "NON_COMPLIANT",
+      "matched": true,
+      "result_file": "data\\processed\\verification_results\\real_tender_002.json"
+    },
+    {
+      "scenario_id": "synthetic_tender_001",
+      "expected_status": "COMPLIANT",
+      "actual_status": "COMPLIANT",
+      "matched": true,
+      "result_file": "data\\processed\\verification_results\\synthetic_tender_001.json"
+    },
+    {
+      "scenario_id": "synthetic_tender_002",
+      "expected_status": "COMPLIANT",
+      "actual_status": "COMPLIANT",
+      "matched": true,
+      "result_file": "data\\processed\\verification_results\\synthetic_tender_002.json"
+    }
+  ]
+}
