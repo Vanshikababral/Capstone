@@ -1,0 +1,104 @@
+{
+    "scenario_id": "real_tender_001",
+    "tender_file": "tender_001_cover_details.json",
+    "compliance_status": "NON_COMPLIANT",
+    "summary": {
+        "total_requirements": 11,
+        "missing_documents": 11,
+        "documents_requiring_review": 0,
+        "failed_consistency_checks": 0,
+        "consistency_checks_requiring_review": 0
+    },
+    "document_requirements": [
+        {
+            "description": "Scanned copy of receipt of deposition of original EMD",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned copy of PAN Card",
+            "document_type": "pan",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "Required document has not been submitted."
+        },
+        {
+            "description": "Scanned copies of Certificate of Registration of GST",
+            "document_type": "gst",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "Required document has not been submitted."
+        },
+        {
+            "description": "Scanned copy of valid electrical Contractor License",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned copy of valid Enlistment Order",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned Copy of Affidavit",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned copy of UNDERTAKING",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scan copies of WORK EXPERIENCE CERTIFICATES",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "Scanned copy of Chartered Accountant Certificate for turnover for last 3 financial years",
+            "document_type": "turnover",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "Required document has not been submitted."
+        },
+        {
+            "description": "Tender Document digitally signed",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        },
+        {
+            "description": "BoQ",
+            "document_type": "other",
+            "cover": "Finance",
+            "source_page": 1,
+            "status": "MISSING",
+            "message": "No bidder evidence for this requirement is included in the scenario dataset."
+        }
+    ],
+    "consistency_checks": [],
+    "authenticity_verified": false
+}

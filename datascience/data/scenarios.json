@@ -1,0 +1,29 @@
+{
+  "description": "Prototype verification scenarios. Real tender cases intentionally have no bidder evidence in this dataset because required materials such as affidavits were unavailable. Synthetic cases use the prepared sample bidder documents.",
+  "scenarios": [
+    {
+      "scenario_id": "real_tender_001",
+      "tender_file": "tender_001_cover_details.json",
+      "bidder_documents_dir": null,
+      "expected_status": "NON_COMPLIANT"
+    },
+    {
+      "scenario_id": "real_tender_002",
+      "tender_file": "tender_002_cover_details.json",
+      "bidder_documents_dir": null,
+      "expected_status": "NON_COMPLIANT"
+    },
+    {
+      "scenario_id": "synthetic_tender_001",
+      "tender_file": "synthetic_tender_001_cover_details.json",
+      "bidder_documents_dir": "bidder_documents",
+      "expected_status": "COMPLIANT"
+    },
+    {
+      "scenario_id": "synthetic_tender_002",
+      "tender_file": "synthetic_tender_002_cover_details.json",
+      "bidder_documents_dir": "bidder_documents",
+      "expected_status": "COMPLIANT"
+    }
+  ]
+}

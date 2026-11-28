@@ -1,0 +1,46 @@
+{
+    "scenario_id": "synthetic_tender_001",
+    "tender_file": "synthetic_tender_001_cover_details.json",
+    "compliance_status": "COMPLIANT",
+    "summary": {
+        "total_requirements": 3,
+        "missing_documents": 0,
+        "documents_requiring_review": 0,
+        "failed_consistency_checks": 0,
+        "consistency_checks_requiring_review": 0
+    },
+    "document_requirements": [
+        {
+            "description": "Scanned copy of PAN Card",
+            "document_type": "pan",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "SUBMITTED",
+            "message": "Required fields were extracted and passed format checks; document authenticity was not verified."
+        },
+        {
+            "description": "Scanned copy of Aadhaar Card",
+            "document_type": "aadhaar",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "SUBMITTED",
+            "message": "Required fields were extracted and passed format checks; document authenticity was not verified."
+        },
+        {
+            "description": "Scanned copy of GST Registration Certificate",
+            "document_type": "gst",
+            "cover": "Fee/PreQual/Technical",
+            "source_page": 1,
+            "status": "SUBMITTED",
+            "message": "Required fields were extracted and passed format checks; document authenticity was not verified."
+        }
+    ],
+    "consistency_checks": [
+        {
+            "check": "PAN_GSTIN_CONSISTENCY",
+            "status": "PASS",
+            "message": "PAN number matches the PAN embedded in GSTIN."
+        }
+    ],
+    "authenticity_verified": false
+}
