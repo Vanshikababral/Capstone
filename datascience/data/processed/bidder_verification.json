@@ -1,0 +1,103 @@
+{
+    "tender_file": "tender_001_cover_details.json",
+    "compliance_status": "REQUIRES_REVIEW",
+    "summary": {
+        "total_requirements": 11,
+        "missing_documents": 0,
+        "documents_requiring_review": 8,
+        "failed_consistency_checks": 0,
+        "consistency_checks_requiring_review": 1
+    },
+    "document_requirements": [
+        {
+            "description": "Scanned copy of receipt of deposition of original EMD",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "Scanned copy of PAN Card",
+            "document_type": "pan",
+            "cover": "Fee/PreQual/Technical",
+            "status": "SUBMITTED",
+            "message": "Required fields were extracted and passed format checks; document authenticity was not verified."
+        },
+        {
+            "description": "Scanned copies of Certificate of Registration of GST",
+            "document_type": "gst",
+            "cover": "Fee/PreQual/Technical",
+            "status": "SUBMITTED",
+            "message": "Required fields were extracted and passed format checks; document authenticity was not verified."
+        },
+        {
+            "description": "Scanned copy of valid electrical Contractor License",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "Scanned copy of valid Enlistment Order",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "Scanned Copy of Affidavit",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "Scanned copy of UNDERTAKING",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "Scan copies of WORK EXPERIENCE CERTIFICATES",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "Scanned copy of Chartered Accountant Certificate for turnover for last 3 financial years",
+            "document_type": "turnover",
+            "cover": "Fee/PreQual/Technical",
+            "status": "SUBMITTED",
+            "message": "Required fields were extracted and passed format checks; document authenticity was not verified."
+        },
+        {
+            "description": "Tender Document digitally signed",
+            "document_type": "other",
+            "cover": "Fee/PreQual/Technical",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        },
+        {
+            "description": "BoQ",
+            "document_type": "other",
+            "cover": "Finance",
+            "status": "REQUIRES_REVIEW",
+            "message": "Document type requires manual classification."
+        }
+    ],
+    "consistency_checks": [
+        {
+            "check": "PAN_GSTIN_CONSISTENCY",
+            "status": "PASS",
+            "message": "PAN number matches the PAN embedded in GSTIN."
+        },
+        {
+            "check": "BUSINESS_NAME_CONSISTENCY",
+            "status": "REQUIRES_REVIEW",
+            "message": "Business name missing from one or both documents."
+        }
+    ],
+    "authenticity_verified": false
+}
