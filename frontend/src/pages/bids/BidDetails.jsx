@@ -22,6 +22,14 @@ import {
   MapPin,
   IndianRupee,
 } from 'lucide-react';
+import {
+  getBid,
+  getBidDocuments,
+  getComplianceResults,
+  getTender,
+  getTenderRequirements,
+  runBidVerification,
+} from '../../services/documents';
 
 /* ================================================================== */
 /*  MOCK DATA — keyed by Bid ID                                       */
@@ -1272,8 +1280,102 @@ export default function BidDetails() {
   const [activeTab, setActiveTab] = useState('documents');
   const [previewDoc, setPreviewDoc] = useState(null);
   const [toast, setToast] = useState(null);
+  const [liveBid, setLiveBid] = useState({ id: null, bid: null });
 
-  const bid = useMemo(() => BID_REGISTRY[id] ?? null, [id]);
+  const loadLiveBid = useCallback(async () => {
+    try {
+      const apiBid = await getBid(id);
+      const [tender, docs, reqs, compliance] = await Promise.all([
+        getTender(apiBid.tender),
+        getBidDocuments(id),
+        getTenderRequirements(apiBid.tender),
+        getComplianceResults(id).catch(() => []),
+      ]);
+      const reqMap = new Map(
+        (Array.isArray(reqs) ? reqs : []).map((r) => [String(r.id), r])
+      );
+      const compMap = new Map(
+        (Array.isArray(compliance) ? compliance : []).map((c) => [String(c.requirement), c])
+      );
+      const mappedDocs = (Array.isArray(docs) ? docs : []).map((d) => {
+        const comp = d.requirement ? compMap.get(String(d.requirement)) : null;
+        const verification = comp
+          ? comp.status === 'COMPLIANT'
+            ? 'verified'
+            : comp.status === 'NON_COMPLIANT' || comp.status === 'MISSING'
+            ? 'failed'
+            : 'review'
+          : d.processing_status === 'PROCESSED'
+          ? 'review'
+          : 'pending';
+        return {
+          id: String(d.id),
+          name: d.original_filename || d.title,
+          category: d.document_type || 'OTHER',
+          requirement: d.requirement ? reqMap.get(String(d.requirement))?.title || 'Requirement' : 'Unmapped',
+          uploadedAt: new Date(d.uploaded_at).toLocaleString(),
+          size: '—',
+          verification,
+          confidence: comp?.confidence_score ?? (verification === 'verified' ? 95 : 50),
+          aiRemark: comp?.explanation || 'Uploaded; run verification to evaluate compliance.',
+        };
+      });
+      const compList = Array.isArray(compliance) ? compliance : [];
+      const hasFail = compList.some((c) => c.status === 'NON_COMPLIANT' || c.status === 'MISSING');
+      const hasReview = compList.some((c) => c.status === 'NEEDS_REVIEW');
+      const overallStatus = compList.length === 0
+        ? 'pending'
+        : hasFail
+        ? 'failed'
+        : hasReview
+        ? 'review'
+        : 'verified';
+
+      setLiveBid({
+        id,
+        bid: {
+          id: String(apiBid.id),
+          submittedAt: new Date(apiBid.submitted_at).toLocaleString(),
+          amount: apiBid.bid_amount ? `₹${apiBid.bid_amount}` : '—',
+          complianceScore: compList.length
+            ? Math.round((compList.filter((c) => c.status === 'COMPLIANT').length / compList.length) * 100)
+            : 0,
+          status: overallStatus,
+          bidder: {
+            name: apiBid.bidder_email || 'Bidder',
+            email: apiBid.bidder_email || '—',
+            phone: '—',
+            location: '—',
+            gstin: '—',
+            pan: '—',
+          },
+          tender: {
+            id: String(tender.id),
+            ref: tender.reference_number,
+            title: tender.title,
+            organization: tender.department,
+            deadline: tender.submission_deadline,
+          },
+          documents: mappedDocs,
+          checks: compList.map((c) => ({
+            id: String(c.id),
+            label: c.requirement_title,
+            status: c.status === 'COMPLIANT' ? 'passed' : c.status === 'NEEDS_REVIEW' ? 'review' : 'failed',
+            detail: c.explanation,
+          })),
+          timeline: [],
+        },
+      });
+    } catch {
+      setLiveBid({ id, bid: BID_REGISTRY[id] ?? null });
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadLiveBid();
+  }, [loadLiveBid]);
+
+  const bid = liveBid.id === id ? liveBid.bid : null;
 
   /* ---------------- Toast auto-dismiss ---------------- */
   useEffect(() => {
@@ -1301,9 +1403,15 @@ export default function BidDetails() {
   }, [bid]);
 
   /* ---------------- Handlers ---------------- */
-  const handleRerun = useCallback(() => {
-    setToast('AI verification re-run queued for this bid.');
-  }, []);
+  const handleRerun = useCallback(async () => {
+    try {
+      const res = await runBidVerification(id);
+      await loadLiveBid();
+      setToast(`Verification complete: ${res.overall_status.replaceAll('_', ' ')}`);
+    } catch {
+      setToast('Failed to re-run verification for this bid.');
+    }
+  }, [id, loadLiveBid]);
 
   const handleDownload = useCallback((doc) => {
     setToast(`Downloading ${doc.name}…`);

@@ -86,3 +86,41 @@ def bid_detail(request, pk):
         )
 
     return Response(BidSerializer(bid).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def bid_verify(request, pk):
+    bid = get_object_or_404(
+        Bid.objects.select_related("tender", "bidder"),
+        pk=pk,
+    )
+
+    user = request.user
+    if (
+        bid.bidder_id != user.id
+        and not is_tender_authority(user)
+        and not is_reviewer(user)
+    ):
+        return Response(
+            {"message": "You do not have permission to verify this bid."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if not bid.tender.requirements.exists():
+        return Response(
+            {"message": "This tender has no requirements to verify."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    from compliance.serializers import ComplianceResultSerializer
+    from compliance.verification import run_bid_verification
+
+    overall_status, summary, results = run_bid_verification(bid)
+    return Response({
+        "bid": bid.pk,
+        "overall_status": overall_status,
+        "authenticity_verified": False,
+        "summary": summary,
+        "results": ComplianceResultSerializer(results, many=True).data,
+    })

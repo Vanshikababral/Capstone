@@ -71,7 +71,31 @@ def document_list_create(request):
             uploaded_by=request.user,
         )
 
-        if (
+        if document.file.name.lower().endswith(".json"):
+            import json
+            try:
+                document.file.open("rb")
+                parsed = json.loads(document.file.read().decode("utf-8"))
+                document.file.close()
+                if isinstance(parsed, dict):
+                    document.extraction_result = parsed
+                    document.processing_status = BidDocument.ProcessingStatus.PROCESSED
+                    document.processing_error = ""
+                    document.save(update_fields=[
+                        "extraction_result",
+                        "processing_status",
+                        "processing_error",
+                        "updated_at",
+                    ])
+            except Exception as exc:
+                document.processing_status = BidDocument.ProcessingStatus.FAILED
+                document.processing_error = str(exc)
+                document.save(update_fields=[
+                    "processing_status",
+                    "processing_error",
+                    "updated_at",
+                ])
+        elif (
             document.file.name.lower().endswith(".pdf")
             or settings.DATASCIENCE_EXTRACTOR
         ):

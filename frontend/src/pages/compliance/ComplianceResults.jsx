@@ -22,6 +22,12 @@ import {
   Layers,
   Building2,
 } from 'lucide-react';
+import {
+  getBid,
+  getComplianceResults,
+  getTender,
+  getTenderRequirements,
+} from '../../services/documents';
 
 /* ================================================================== */
 /*  MOCK DATA                                                         */
@@ -1200,18 +1206,84 @@ function RequirementsList({ requirements, onSelect, selectedId }) {
 /*  PAGE                                                              */
 /* ================================================================== */
 
+function mapComplianceStatus(status) {
+  if (status === 'COMPLIANT') return 'satisfied';
+  if (status === 'NON_COMPLIANT' || status === 'MISSING') return 'failed';
+  return 'review';
+}
+
 export default function ComplianceResults() {
   const { bidId } = useParams();
+  const [liveState, setLiveState] = useState({ id: null, record: null, loading: true });
 
-  const record = useMemo(
-    () => COMPLIANCE_REGISTRY[bidId] ?? null,
-    [bidId]
-  );
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const apiBid = await getBid(bidId);
+        const [tender, reqs, compliance] = await Promise.all([
+          getTender(apiBid.tender),
+          getTenderRequirements(apiBid.tender),
+          getComplianceResults(bidId),
+        ]);
+        const compByReq = new Map(
+          (Array.isArray(compliance) ? compliance : []).map((c) => [String(c.requirement), c])
+        );
+        const mappedReqs = (Array.isArray(reqs) ? reqs : []).map((req) => {
+          const c = compByReq.get(String(req.id));
+          const status = c ? mapComplianceStatus(c.status) : 'review';
+          return {
+            id: String(req.id),
+            name: req.title,
+            category: req.cover_name ? `Cover ${req.cover_number || '1'} — ${req.cover_name}` : req.category,
+            mandatory: req.priority === 'MANDATORY',
+            status,
+            confidence: c?.confidence_score ?? (status === 'satisfied' ? 95 : 50),
+            method: 'Sample Verification (Authenticity Not Verified)',
+            evidence: c?.evidence_text || 'No document submitted',
+            extractedValue: c?.status ? c.status.replaceAll('_', ' ') : 'PENDING',
+            expectedValue: req.description || req.title,
+            aiExplanation: c?.explanation || 'Verification has not been run for this requirement yet.',
+            recommendedAction: c?.recommendation || 'Run sample verification to generate requirement status.',
+            auditTrail: [],
+          };
+        });
+        if (active) {
+          setLiveState({
+            id: bidId,
+            loading: false,
+            record: {
+              bidId: String(apiBid.id),
+              bidder: { name: apiBid.bidder_email || 'Bidder' },
+              tender: {
+                ref: apiBid.tender_reference,
+                title: tender.title,
+                organization: tender.department,
+              },
+              requirements: mappedReqs,
+            },
+          });
+        }
+      } catch {
+        if (active) {
+          setLiveState({
+            id: bidId,
+            loading: false,
+            record: COMPLIANCE_REGISTRY[bidId] ?? null,
+          });
+        }
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, [bidId]);
+
+  const record = liveState.id === bidId ? liveState.record : null;
 
   /* Local state — cloning requirements so HITL updates don't mutate mock data */
-  const [requirements, setRequirements] = useState(
-    () => record?.requirements?.map((r) => ({ ...r })) ?? []
-  );
+  const [requirements, setRequirements] = useState([]);
   const [statusTab, setStatusTab] = useState('all');
   const [category, setCategory] = useState('All Categories');
   const [search, setSearch] = useState('');

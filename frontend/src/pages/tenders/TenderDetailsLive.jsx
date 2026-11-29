@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, ArrowRight, FileText, FolderOpen } from 'lucide-react';
 import { getApiErrorMessage } from '../../services/api';
+import { getCurrentUser } from '../../services/auth';
+import { createBid, getBids, getTenderRequirements } from '../../services/documents';
 import { getTender } from '../../services/tenders';
 
 const STATUS_LABELS = {
@@ -23,24 +25,56 @@ function formatDate(value) {
 
 export default function TenderDetailsLive() {
   const { id } = useParams();
-  const [result, setResult] = useState({ id: null, tender: null, error: '' });
+  const navigate = useNavigate();
+  const [result, setResult] = useState({
+    id: null,
+    tender: null,
+    requirements: [],
+    role: '',
+    existingBidId: null,
+    error: '',
+  });
+  const [startingBid, setStartingBid] = useState(false);
+  const [bidError, setBidError] = useState('');
 
   useEffect(() => {
     let active = true;
 
-    getTender(id)
-      .then((result) => {
-        if (active) setResult({ id, tender: result, error: '' });
+    Promise.all([getTender(id), getTenderRequirements(id), getCurrentUser()])
+      .then(async ([tender, requirements, user]) => {
+        let existingBidId = null;
+        if (user?.role === 'BIDDER') {
+          try {
+            const bids = await getBids();
+            const match = bids.find((b) => String(b.tender) === String(tender.id));
+            if (match) existingBidId = match.id;
+          } catch {
+            // ignore bid lookup error
+          }
+        }
+        if (active) {
+          setResult({
+            id,
+            tender,
+            requirements: Array.isArray(requirements) ? requirements : [],
+            role: user?.role || '',
+            existingBidId,
+            error: '',
+          });
+        }
       })
       .catch((requestError) => {
         if (active) {
           setResult({
             id,
             tender: null,
+            requirements: [],
+            role: '',
+            existingBidId: null,
             error: getApiErrorMessage(requestError),
           });
         }
-      })
+      });
 
     return () => {
       active = false;
@@ -49,7 +83,49 @@ export default function TenderDetailsLive() {
 
   const loading = result.id !== id;
   const tender = loading ? null : result.tender;
+  const requirements = useMemo(
+    () => (loading ? [] : result.requirements),
+    [loading, result.requirements]
+  );
   const error = loading ? '' : result.error;
+
+  const coverGroups = useMemo(() => {
+    const groups = new Map();
+    for (const req of requirements) {
+      const coverNo = req.cover_number || '1';
+      const coverName = req.cover_name || req.category || 'General';
+      const key = `${coverNo}::${coverName}`;
+      if (!groups.has(key)) {
+        groups.set(key, {
+          key,
+          coverNumber: coverNo,
+          coverName,
+          items: [],
+        });
+      }
+      groups.get(key).items.push(req);
+    }
+    return Array.from(groups.values());
+  }, [requirements]);
+
+  async function handleStartOrOpenBid() {
+    if (!tender) return;
+    if (result.existingBidId) {
+      navigate(`/bids/${result.existingBidId}/upload`);
+      return;
+    }
+    setStartingBid(true);
+    setBidError('');
+    try {
+      const created = await createBid({ tender: tender.id });
+      navigate(`/bids/${created.id}/upload`);
+    } catch (requestError) {
+      setBidError(getApiErrorMessage(requestError));
+    } finally {
+      setStartingBid(false);
+    }
+  }
+
   if (loading) return <p className="p-8 text-sm text-slate-600">Loading tender…</p>;
 
   return (
@@ -105,6 +181,92 @@ export default function TenderDetailsLive() {
               <dd className="mt-1 text-sm text-slate-900">{tender.created_by_email || '—'}</dd>
             </div>
           </dl>
+
+          {result.role === 'BIDDER' && tender.status === 'PUBLISHED' ? (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">
+                  {result.existingBidId
+                    ? 'You have an active bid for this tender'
+                    : 'Ready to participate in this tender?'}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Upload required documents cover-wise and run sample compliance verification.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={startingBid}
+                onClick={handleStartOrOpenBid}
+                className="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {startingBid
+                  ? 'Opening…'
+                  : result.existingBidId
+                  ? 'Open My Bid & Upload'
+                  : 'Start Bid & Upload Documents'}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+
+          {bidError ? (
+            <div role="alert" className="mt-3 flex gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <AlertCircle className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
+              <span>{bidError}</span>
+            </div>
+          ) : null}
+
+          <section className="mt-6" aria-label="Cover-wise required documents">
+            <h2 className="text-base font-semibold text-slate-900">
+              Required Documents by Cover ({requirements.length})
+            </h2>
+            {coverGroups.length === 0 ? (
+              <p className="mt-2 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
+                No requirements have been attached to this tender yet.
+              </p>
+            ) : (
+              <div className="mt-3 flex flex-col gap-4">
+                {coverGroups.map((group) => (
+                  <div
+                    key={group.key}
+                    className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
+                  >
+                    <header className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <FolderOpen className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                        <h3 className="text-sm font-semibold text-slate-900">
+                          Cover {group.coverNumber} — {group.coverName}
+                        </h3>
+                      </div>
+                      <span className="text-xs font-medium text-slate-500">
+                        {group.items.length} {group.items.length === 1 ? 'document' : 'documents'}
+                      </span>
+                    </header>
+                    <ul className="divide-y divide-slate-100">
+                      {group.items.map((req) => (
+                        <li key={req.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <FileText className="mt-0.5 h-4 w-4 flex-shrink-0 text-slate-400" aria-hidden="true" />
+                            <div>
+                              <p className="text-sm font-medium text-slate-900">{req.title}</p>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                {req.document_type ? `Type: ${req.document_type}` : req.category}
+                                {req.reference_page ? ` · Source page ${req.reference_page}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="flex-shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                            {req.priority}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </>
       ) : null}
     </section>

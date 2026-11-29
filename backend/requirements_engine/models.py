@@ -44,12 +44,30 @@ class TenderRequirement(models.Model):
         blank=True,
     )
 
+    cover_number = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+    )
+
+    cover_name = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
+
+    document_type = models.CharField(
+        max_length=50,
+        blank=True,
+        default="",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["category", "id"]
+        ordering = ["cover_number", "category", "id"]
 
     def __str__(self):
         return f"{self.title} - {self.tender.reference_number}"

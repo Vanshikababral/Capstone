@@ -72,12 +72,12 @@ class BidDocumentSerializer(serializers.ModelSerializer):
         return value
 
     def validate_file(self, value):
-        allowed_extensions = [".pdf", ".doc", ".docx", ".txt"]
+        allowed_extensions = [".pdf", ".doc", ".docx", ".txt", ".json", ".xls", ".xlsx"]
         extension = Path(value.name).suffix.lower()
 
         if extension not in allowed_extensions:
             raise serializers.ValidationError(
-                "Only PDF, DOC, DOCX, and TXT files are allowed."
+                "Only PDF, DOC, DOCX, TXT, JSON, XLS, and XLSX files are allowed."
             )
 
         max_size = 10 * 1024 * 1024

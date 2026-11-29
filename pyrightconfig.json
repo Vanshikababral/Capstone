@@ -1,0 +1,21 @@
+{
+  "include": [
+    "backend",
+    "datascience"
+  ],
+  "extraPaths": [
+    "backend"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "backend",
+      "extraPaths": [
+        "."
+      ]
+    }
+  ],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "reportMissingTypeStubs": "none",
+  "reportAttributeAccessIssue": "none"
+}

@@ -17,8 +17,10 @@ import {
   deleteBidDocument,
   getBid,
   getBidDocuments,
+  getComplianceResults,
   getTender,
   getTenderRequirements,
+  runBidVerification,
   uploadBidDocument,
 } from '../../services/documents';
 import { getApiErrorMessage } from '../../services/api';
@@ -27,7 +29,7 @@ import { getApiErrorMessage } from '../../services/api';
 /*  CONSTANTS                                                         */
 /* ================================================================== */
 
-const ALLOWED_EXTENSIONS = ['pdf', 'doc', 'docx', 'txt'];
+const ALLOWED_EXTENSIONS = ['pdf', 'doc', 'docx', 'txt', 'json', 'xls', 'xlsx'];
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -91,7 +93,7 @@ const validateFile = (file) => {
   const ext = getFileExtension(file.name);
   if (!ext) return 'File has no extension.';
   if (!ALLOWED_EXTENSIONS.includes(ext)) {
-    return `.${ext} is not an allowed format. Accepted: PDF, DOC, DOCX, TXT.`;
+    return `.${ext} is not an allowed format. Accepted: PDF, DOC, DOCX, TXT, JSON, XLS, XLSX.`;
   }
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return `File exceeds ${formatFileSize(MAX_FILE_SIZE_BYTES)} size limit.`;
@@ -286,6 +288,20 @@ function ChecklistSection({ bid, existingDocs, stagedDocs }) {
     return map;
   }, [existingDocs, stagedDocs]);
 
+  const coverGroups = useMemo(() => {
+    const groups = new Map();
+    for (const req of bid.requirements) {
+      const coverNo = req.coverNumber || '1';
+      const coverName = req.coverName || req.category || 'General';
+      const key = `${coverNo}::${coverName}`;
+      if (!groups.has(key)) {
+        groups.set(key, { key, coverNumber: coverNo, coverName, items: [] });
+      }
+      groups.get(key).items.push(req);
+    }
+    return Array.from(groups.values());
+  }, [bid.requirements]);
+
   return (
     <section
       aria-label="Required documents checklist"
@@ -293,69 +309,79 @@ function ChecklistSection({ bid, existingDocs, stagedDocs }) {
     >
       <header className="border-b border-slate-200 px-5 py-4">
         <h2 className="text-[13.5px] font-semibold text-slate-900">
-          Required Document Checklist
+          Required Document Checklist (By Cover)
         </h2>
         <p className="mt-0.5 text-[12px] text-slate-500">
-          Upload status reflects staged and pre-existing documents for this bid
+          Upload status reflects staged and pre-existing documents for this bid (Upload ≠ Verified)
         </p>
       </header>
 
-      <ul className="divide-y divide-slate-100">
-        {bid.requirements.length === 0 ? (
-          <li className="px-5 py-4 text-sm text-amber-700">
-            No tender requirements are configured for this bid. Add a
-            requirement before uploading documents.
-          </li>
-        ) : null}
-        {bid.requirements.map((req) => {
-          const status = statusByReq.get(req.id);
-          return (
-            <li
-              key={req.id}
-              className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex min-w-0 items-start gap-3">
-                <span
-                  className={cx(
-                    'mt-0.5 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md',
-                    req.mandatory
-                      ? 'bg-red-50 text-red-600'
-                      : 'bg-slate-100 text-slate-500'
-                  )}
-                  aria-hidden="true"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[12.5px] font-semibold text-slate-800">
-                    {req.name}
-                  </p>
-                  <span
-                    className={cx(
-                      'mt-0.5 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
-                      req.mandatory
-                        ? 'border-red-200 bg-red-50 text-red-700'
-                        : 'border-slate-200 bg-slate-100 text-slate-600'
-                    )}
-                  >
-                    {req.mandatory ? 'Mandatory' : 'Optional'}
-                  </span>
-                </div>
+      {bid.requirements.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-amber-700">
+          No tender requirements are configured for this bid. Add a
+          requirement before uploading documents.
+        </p>
+      ) : (
+        <div className="divide-y divide-slate-200">
+          {coverGroups.map((group) => (
+            <div key={group.key}>
+              <div className="bg-slate-50 px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-600">
+                Cover {group.coverNumber} — {group.coverName} ({group.items.length})
               </div>
+              <ul className="divide-y divide-slate-100">
+                {group.items.map((req) => {
+                  const status = statusByReq.get(req.id);
+                  return (
+                    <li
+                      key={req.id}
+                      className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span
+                          className={cx(
+                            'mt-0.5 inline-flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md',
+                            req.mandatory
+                              ? 'bg-red-50 text-red-600'
+                              : 'bg-slate-100 text-slate-500'
+                          )}
+                          aria-hidden="true"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[12.5px] font-semibold text-slate-800">
+                            {req.name}
+                          </p>
+                          <span
+                            className={cx(
+                              'mt-0.5 inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider',
+                              req.mandatory
+                                ? 'border-red-200 bg-red-50 text-red-700'
+                                : 'border-slate-200 bg-slate-100 text-slate-600'
+                            )}
+                          >
+                            {req.mandatory ? 'Mandatory' : 'Optional'}
+                          </span>
+                        </div>
+                      </div>
 
-              <div className="flex flex-shrink-0 items-center gap-2">
-                {status ? (
-                  <DocStatusBadge status={status} />
-                ) : (
-                  <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
-                    Not Uploaded
-                  </span>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                      <div className="flex flex-shrink-0 items-center gap-2">
+                        {status ? (
+                          <DocStatusBadge status={status} />
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                            Pending
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -463,7 +489,7 @@ function DropZone({ onFiles, disabled, requirementsAvailable }) {
             ref={inputRef}
             type="file"
             multiple
-            accept=".pdf,.doc,.docx,.txt"
+            accept=".pdf,.doc,.docx,.txt,.json,.xls,.xlsx"
             onChange={handleInputChange}
             className="sr-only"
             disabled={disabled}
@@ -975,6 +1001,8 @@ export default function UploadDocuments() {
     [id, stagedState]
   );
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [verificationResult, setVerificationResult] = useState(null);
   const [toast, setToast] = useState(null);
 
   const setStagedDocs = useCallback(
@@ -999,12 +1027,30 @@ export default function UploadDocuments() {
           getBid(id),
           getBidDocuments(id),
         ]);
-        const [tender, requirements] = await Promise.all([
+        const [tender, requirements, existingCompliance] = await Promise.all([
           getTender(apiBid.tender),
           getTenderRequirements(apiBid.tender),
+          getComplianceResults(id).catch(() => []),
         ]);
 
         if (!active) return;
+        if (Array.isArray(existingCompliance) && existingCompliance.length > 0) {
+          const hasFail = existingCompliance.some(
+            (r) => r.status === 'NON_COMPLIANT' || r.status === 'MISSING'
+          );
+          const hasReview = existingCompliance.some(
+            (r) => r.status === 'NEEDS_REVIEW'
+          );
+          setVerificationResult({
+            overall_status: hasFail
+              ? 'NON_COMPLIANT'
+              : hasReview
+              ? 'NEEDS_REVIEW'
+              : 'COMPLIANT',
+            authenticity_verified: false,
+            results: existingCompliance,
+          });
+        }
         setBidData({
           id,
           bid: {
@@ -1021,6 +1067,9 @@ export default function UploadDocuments() {
               name: requirement.title,
               mandatory: requirement.priority === 'MANDATORY',
               category: requirement.category,
+              coverNumber: requirement.cover_number || '1',
+              coverName: requirement.cover_name || requirement.category || 'General',
+              documentType: requirement.document_type || '',
             })),
           },
           existingDocs: apiDocuments.map(mapApiDocument),
@@ -1365,6 +1414,96 @@ export default function UploadDocuments() {
         requirements={bid.requirements}
         onRemove={handleRemoveExisting}
       />
+
+      {/* Verification & Sample Results */}
+      <section
+        aria-label="Compliance verification"
+        className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[13.5px] font-semibold text-slate-900">
+              Sample Compliance Verification
+            </h2>
+            <p className="mt-0.5 text-[12px] text-slate-500">
+              Runs requirement-level checks against uploaded sample documents. Authenticity is not independently verified.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isVerifying || isProcessing}
+            onClick={async () => {
+              setIsVerifying(true);
+              try {
+                const res = await runBidVerification(id);
+                setVerificationResult(res);
+                setToast({
+                  type: 'success',
+                  message: `Verification complete: ${res.overall_status.replaceAll('_', ' ')}`,
+                });
+              } catch (err) {
+                setToast({ type: 'error', message: getApiErrorMessage(err) });
+              } finally {
+                setIsVerifying(false);
+              }
+            }}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-emerald-600 bg-white px-3.5 text-[12.5px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+          >
+            {isVerifying ? 'Verifying…' : 'Run Sample Verification'}
+          </button>
+        </div>
+
+        {verificationResult ? (
+          <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-slate-900">
+                Overall Status:{' '}
+                <span
+                  className={cx(
+                    'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                    verificationResult.overall_status === 'COMPLIANT'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : verificationResult.overall_status === 'NON_COMPLIANT'
+                      ? 'bg-red-100 text-red-800'
+                      : 'bg-amber-100 text-amber-800'
+                  )}
+                >
+                  {verificationResult.overall_status.replaceAll('_', ' ')}
+                </span>
+              </p>
+              <span className="text-xs text-slate-500">
+                Authenticity verified: {verificationResult.authenticity_verified ? 'Yes' : 'No (Sample check)'}
+              </span>
+            </div>
+            <ul className="mt-3 divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+              {verificationResult.results.map((r) => (
+                <li key={r.id || r.requirement} className="px-4 py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      {r.requirement_title || `Requirement #${r.requirement}`}
+                    </span>
+                    <span
+                      className={cx(
+                        'rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase',
+                        r.status === 'COMPLIANT'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : r.status === 'MISSING' || r.status === 'NON_COMPLIANT'
+                          ? 'bg-red-50 text-red-700'
+                          : 'bg-amber-50 text-amber-700'
+                      )}
+                    >
+                      {r.status.replaceAll('_', ' ')}
+                    </span>
+                  </div>
+                  {r.explanation ? (
+                    <p className="mt-1 text-slate-600">{r.explanation}</p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
 
       {/* Sticky action bar */}
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:rounded-lg sm:border sm:px-5">

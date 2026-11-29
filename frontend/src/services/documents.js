@@ -16,6 +16,13 @@ export function getBids() {
   return authenticatedRequest('/api/bids/');
 }
 
+export function createBid({ tender, bid_amount = '0.00', proposal = 'Sample prototype bid submission' }) {
+  return authenticatedRequest('/api/bids/', {
+    method: 'POST',
+    body: JSON.stringify({ tender, bid_amount, proposal }),
+  });
+}
+
 export function getTender(id) {
   return authenticatedRequest(`/api/tenders/${encodeURIComponent(id)}/`);
 }
@@ -33,10 +40,14 @@ export function getBidDocuments(bidId) {
 }
 
 export function runBidVerification(bidId) {
-  return authenticatedRequest('/api/compliance/run/', {
+  return authenticatedRequest(`/api/bids/${encodeURIComponent(bidId)}/verify/`, {
     method: 'POST',
-    body: JSON.stringify({ bid: bidId }),
   });
+}
+
+export function getComplianceResults(bidId) {
+  const query = bidId ? `?bid=${encodeURIComponent(bidId)}` : '';
+  return authenticatedRequest(`/api/compliance/${query}`);
 }
 
 export function uploadBidDocument({ bidId, requirementId, documentType, file }) {

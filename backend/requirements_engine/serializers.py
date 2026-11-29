@@ -23,6 +23,9 @@ class TenderRequirementSerializer(serializers.ModelSerializer):
             "priority",
             "condition",
             "reference_page",
+            "cover_number",
+            "cover_name",
+            "document_type",
             "created_at",
             "updated_at",
         ]

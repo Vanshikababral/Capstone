@@ -50,7 +50,7 @@ export default function Bids() {
     }
   }
 
-  const canRunVerification = ['ADMIN', 'TENDER_MANAGER', 'REVIEWER'].includes(role);
+  const canRunVerification = ['BIDDER', 'ADMIN', 'TENDER_MANAGER', 'REVIEWER'].includes(role);
 
   return (
     <section className="flex flex-col gap-5">
