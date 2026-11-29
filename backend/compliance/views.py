@@ -10,6 +10,7 @@ from bidders.models import Bid
 from requirements_engine.models import TenderRequirement
 from .models import ComplianceResult
 from .serializers import ComplianceResultSerializer
+from .verification import run_bid_verification
 
 
 def can_manage_compliance(user):
@@ -142,6 +143,51 @@ def compliance_list_create(request):
         serializer.errors,
         status=status.HTTP_400_BAD_REQUEST
     )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def run_compliance_verification(request):
+    if not can_manage_compliance(request.user):
+        return Response(
+            {"message": "You do not have permission to run compliance verification."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    bid_id = request.data.get("bid")
+    if not bid_id:
+        return Response(
+            {"bid": ["This field is required."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        bid_id = int(bid_id)
+    except (TypeError, ValueError):
+        return Response(
+            {"bid": ["Enter a valid bid ID."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if bid_id < 1:
+        return Response(
+            {"bid": ["Enter a valid bid ID."]},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    bid = get_object_or_404(Bid.objects.select_related("tender"), pk=bid_id)
+    if not bid.tender.requirements.exists():
+        return Response(
+            {"message": "This tender has no requirements to verify."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    overall_status, summary, results = run_bid_verification(bid)
+    return Response({
+        "bid": bid.pk,
+        "overall_status": overall_status,
+        "authenticity_verified": False,
+        "summary": summary,
+        "results": ComplianceResultSerializer(results, many=True).data,
+    })
 
 
 @api_view(["GET", "PUT", "PATCH", "DELETE"])

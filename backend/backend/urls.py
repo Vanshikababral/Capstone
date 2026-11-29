@@ -50,4 +50,7 @@ urlpatterns = [
 
     # Reports and analytics
     path("api/reports/", include("reports.urls")),
+    path("api/dashboard/", include("dashboard.urls")), 
+
+
 ]

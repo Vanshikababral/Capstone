@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { fetchReports } from '../../services/dashboard';
 import {
-  BarChart3,
   TrendingUp,
   FileText,
   CheckCircle2,
@@ -20,235 +20,11 @@ import {
   Layers,
 } from 'lucide-react';
 
-/* ================================================================== */
-/*  MOCK DATA — analytics source of truth                             */
-/* ================================================================== */
-
 const DATE_RANGE_OPTIONS = [
   { value: '7d', label: 'Last 7 Days', multiplier: 0.25 },
   { value: '30d', label: 'Last 30 Days', multiplier: 1 },
   { value: '90d', label: 'Last 90 Days', multiplier: 2.6 },
   { value: 'year', label: 'This Year', multiplier: 8.4 },
-];
-
-const BASE_KPIS = {
-  tendersMonitored: 1284,
-  bidsProcessed: 4870,
-  documentsEvaluated: 12408,
-  complianceScore: 82,
-  compliantBids: 3421,
-  nonCompliantBids: 1189,
-  reviewRequired: 260,
-  reviewResolutionRate: 91,
-};
-
-const COMPLIANCE_DISTRIBUTION = [
-  { key: 'compliant', label: 'Compliant', count: 3421, tone: 'emerald' },
-  { key: 'non-compliant', label: 'Non-Compliant', count: 1189, tone: 'red' },
-  { key: 'review', label: 'Requires Review', count: 260, tone: 'amber' },
-];
-
-const TREND_PERIODS = [
-  { period: 'Week 1', compliant: 412, nonCompliant: 148, review: 32 },
-  { period: 'Week 2', compliant: 486, nonCompliant: 172, review: 41 },
-  { period: 'Week 3', compliant: 524, nonCompliant: 156, review: 38 },
-  { period: 'Week 4', compliant: 601, nonCompliant: 198, review: 52 },
-  { period: 'Week 5', compliant: 655, nonCompliant: 218, review: 48 },
-  { period: 'Week 6', compliant: 743, nonCompliant: 297, review: 49 },
-];
-
-const CATEGORY_MATRIX = [
-  {
-    id: 'gst',
-    name: 'GST Registration',
-    checked: 4820,
-    satisfied: 4188,
-    failed: 342,
-    review: 290,
-  },
-  {
-    id: 'pan',
-    name: 'PAN Verification',
-    checked: 4870,
-    satisfied: 4821,
-    failed: 24,
-    review: 25,
-  },
-  {
-    id: 'msme',
-    name: 'MSME / Udyam Certificate',
-    checked: 2140,
-    satisfied: 1845,
-    failed: 142,
-    review: 153,
-  },
-  {
-    id: 'itr',
-    name: 'Income Tax Return (ITR)',
-    checked: 4620,
-    satisfied: 3902,
-    failed: 418,
-    review: 300,
-  },
-  {
-    id: 'financial',
-    name: 'Financial Eligibility & Turnover',
-    checked: 4210,
-    satisfied: 3621,
-    failed: 348,
-    review: 241,
-  },
-  {
-    id: 'technical',
-    name: 'Technical & Experience Criteria',
-    checked: 3980,
-    satisfied: 3412,
-    failed: 372,
-    review: 196,
-  },
-  {
-    id: 'integrity',
-    name: 'Document Integrity & Validity',
-    checked: 5110,
-    satisfied: 4674,
-    failed: 218,
-    review: 218,
-  },
-];
-
-const TENDER_PERFORMANCE = [
-  {
-    id: 'TNDR-2026-0142',
-    title: 'Supply & Installation of Solar Micro-Grids',
-    organization: 'Ministry of New & Renewable Energy',
-    bids: 42,
-    documents: 512,
-    compliance: 88,
-    flagged: 6,
-    status: 'active',
-  },
-  {
-    id: 'TNDR-2026-0138',
-    title: 'Annual Maintenance of Network Infrastructure',
-    organization: 'Indian Railways — Northern Zone',
-    bids: 18,
-    documents: 214,
-    compliance: 74,
-    flagged: 9,
-    status: 'review',
-  },
-  {
-    id: 'TNDR-2026-0129',
-    title: 'Cloud Hosting & Managed Services — 3 Year Term',
-    organization: 'Department of Telecommunications',
-    bids: 27,
-    documents: 388,
-    compliance: 92,
-    flagged: 2,
-    status: 'closed',
-  },
-  {
-    id: 'TNDR-2026-0121',
-    title: 'Procurement of Medical Diagnostic Equipment',
-    organization: 'AIIMS — New Delhi',
-    bids: 61,
-    documents: 744,
-    compliance: 81,
-    flagged: 12,
-    status: 'active',
-  },
-  {
-    id: 'TNDR-2026-0118',
-    title: 'Facility Management Services — Regional Offices',
-    organization: 'Ministry of Finance',
-    bids: 9,
-    documents: 96,
-    compliance: 68,
-    flagged: 7,
-    status: 'review',
-  },
-  {
-    id: 'TNDR-2026-0104',
-    title: 'Construction of Boundary Wall & Security Post',
-    organization: 'Ministry of Defence',
-    bids: 34,
-    documents: 402,
-    compliance: 86,
-    flagged: 4,
-    status: 'active',
-  },
-  {
-    id: 'TNDR-2026-0097',
-    title: 'Consulting Services — Digital Transformation Roadmap',
-    organization: 'NITI Aayog',
-    bids: 12,
-    documents: 168,
-    compliance: 79,
-    flagged: 5,
-    status: 'completed',
-  },
-  {
-    id: 'TNDR-2026-0088',
-    title: 'Network Security Audit & Penetration Testing',
-    organization: 'Ministry of Home Affairs',
-    bids: 15,
-    documents: 186,
-    compliance: 90,
-    flagged: 3,
-    status: 'active',
-  },
-];
-
-const REVIEW_METRICS = {
-  totalFlagged: 260,
-  pending: 41,
-  resolved: 198,
-  escalated: 21,
-  avgResolutionTime: '1.4 Hours',
-  highPriorityFlagged: 68,
-};
-
-const RECENT_REPORTS = [
-  {
-    id: 'RPT-2026-0042',
-    name: 'Monthly GeM Compliance Audit — January 2026',
-    generatedAt: '2026-01-09 09:15 IST',
-    generatedBy: 'Ananya Sharma',
-    format: 'PDF',
-    size: '2.4 MB',
-  },
-  {
-    id: 'RPT-2026-0041',
-    name: 'Tender Evaluation Summary — Q3 FY25',
-    generatedAt: '2026-01-08 17:42 IST',
-    generatedBy: 'Rahul Verma',
-    format: 'XLSX',
-    size: '1.1 MB',
-  },
-  {
-    id: 'RPT-2026-0040',
-    name: 'Vendor Verification Exception Report',
-    generatedAt: '2026-01-08 11:08 IST',
-    generatedBy: 'Priya Mehta',
-    format: 'PDF',
-    size: '3.8 MB',
-  },
-  {
-    id: 'RPT-2026-0039',
-    name: 'HITL Review Turnaround — Weekly Digest',
-    generatedAt: '2026-01-07 14:30 IST',
-    generatedBy: 'Vikram Singh',
-    format: 'PDF',
-    size: '640 KB',
-  },
-  {
-    id: 'RPT-2026-0038',
-    name: 'Requirement Category Pass Rate Breakdown',
-    generatedAt: '2026-01-06 10:22 IST',
-    generatedBy: 'Ananya Sharma',
-    format: 'XLSX',
-    size: '892 KB',
-  },
 ];
 
 /* ================================================================== */
@@ -328,7 +104,8 @@ const cx = (...parts) => parts.filter(Boolean).join(' ');
 const formatNumber = (value) =>
   typeof value === 'number' ? value.toLocaleString('en-IN') : String(value);
 
-const scaleMetric = (value, multiplier) => Math.round(value * multiplier);
+const scaleMetric = (value, multiplier) =>
+  Math.round((Number(value) || 0) * multiplier);
 
 const formatTimestampNow = () => {
   const now = new Date();
@@ -1148,6 +925,46 @@ export default function Reports() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [toast, setToast] = useState(null);
+  const [reportsData, setReportsData] = useState({});
+
+  const loadReports = useCallback(async () => {
+    const data = await fetchReports();
+    if (Array.isArray(data)) {
+      setReportsData({ recentReports: data });
+    } else {
+      setReportsData(data || {});
+    }
+    setLastUpdated(formatTimestampNow());
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchReports()
+      .then((data) => {
+        if (!mounted) return;
+        if (Array.isArray(data)) {
+          setReportsData({ recentReports: data });
+        } else {
+          setReportsData(data || {});
+        }
+        setLastUpdated(formatTimestampNow());
+      })
+      .catch((err) => console.error('Failed to load reports', err));
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const tenderPerformance = reportsData.tenderPerformance || [];
+  const reviewMetrics = reportsData.reviewMetrics || {
+    totalFlagged: 0,
+    pending: 0,
+    resolved: 0,
+    escalated: 0,
+    avgResolutionTime: '—',
+    highPriorityFlagged: 0,
+  };
+  const recentReports = reportsData.recentReports || [];
 
   /* Toast auto-dismiss */
   useEffect(() => {
@@ -1164,21 +981,16 @@ export default function Reports() {
 
   /* ---------------- Derived KPIs ---------------- */
   const kpis = useMemo(() => {
+    const baseKpis = reportsData.baseKpis || {};
     const scaled = {
-      tendersMonitored: scaleMetric(BASE_KPIS.tendersMonitored, multiplier),
-      bidsProcessed: scaleMetric(BASE_KPIS.bidsProcessed, multiplier),
-      documentsEvaluated: scaleMetric(
-        BASE_KPIS.documentsEvaluated,
-        multiplier
-      ),
-      complianceScore: BASE_KPIS.complianceScore,
-      compliantBids: scaleMetric(BASE_KPIS.compliantBids, multiplier),
-      nonCompliantBids: scaleMetric(
-        BASE_KPIS.nonCompliantBids,
-        multiplier
-      ),
-      reviewRequired: scaleMetric(BASE_KPIS.reviewRequired, multiplier),
-      reviewResolutionRate: BASE_KPIS.reviewResolutionRate,
+      tendersMonitored: scaleMetric(baseKpis.tendersMonitored, multiplier),
+      bidsProcessed: scaleMetric(baseKpis.bidsProcessed, multiplier),
+      documentsEvaluated: scaleMetric(baseKpis.documentsEvaluated, multiplier),
+      complianceScore: baseKpis.complianceScore ?? 0,
+      compliantBids: scaleMetric(baseKpis.compliantBids, multiplier),
+      nonCompliantBids: scaleMetric(baseKpis.nonCompliantBids, multiplier),
+      reviewRequired: scaleMetric(baseKpis.reviewRequired, multiplier),
+      reviewResolutionRate: baseKpis.reviewResolutionRate ?? 0,
     };
 
     return [
@@ -1249,51 +1061,54 @@ export default function Reports() {
         suffix: '%',
       },
     ];
-  }, [multiplier]);
+  }, [reportsData, multiplier]);
 
   /* ---------------- Compliance distribution ---------------- */
   const distribution = useMemo(() => {
-    const segments = COMPLIANCE_DISTRIBUTION.map((seg) => ({
+    const complianceDistribution = reportsData.complianceDistribution || [];
+    const segments = complianceDistribution.map((seg) => ({
       ...seg,
       count: scaleMetric(seg.count, multiplier),
     }));
     const total = segments.reduce((sum, s) => sum + s.count, 0);
     return { total, segments };
-  }, [multiplier]);
+  }, [reportsData, multiplier]);
 
   /* ---------------- Trend periods scaled ---------------- */
-  const trendPeriods = useMemo(
-    () =>
-      TREND_PERIODS.map((p) => ({
-        period: p.period,
-        compliant: scaleMetric(p.compliant, multiplier),
-        nonCompliant: scaleMetric(p.nonCompliant, multiplier),
-        review: scaleMetric(p.review, multiplier),
-      })),
-    [multiplier]
-  );
+  const trendPeriods = useMemo(() => {
+    const trendPeriodsRaw = reportsData.trendPeriods || [];
+    return trendPeriodsRaw.map((p) => ({
+      period: p.period,
+      compliant: scaleMetric(p.compliant, multiplier),
+      nonCompliant: scaleMetric(p.nonCompliant, multiplier),
+      review: scaleMetric(p.review, multiplier),
+    }));
+  }, [reportsData, multiplier]);
 
   /* ---------------- Category matrix scaled ---------------- */
-  const categoryMatrix = useMemo(
-    () =>
-      CATEGORY_MATRIX.map((c) => ({
-        ...c,
-        checked: scaleMetric(c.checked, multiplier),
-        satisfied: scaleMetric(c.satisfied, multiplier),
-        failed: scaleMetric(c.failed, multiplier),
-        review: scaleMetric(c.review, multiplier),
-      })),
-    [multiplier]
-  );
+  const categoryMatrix = useMemo(() => {
+    const categoryMatrixRaw = reportsData.categoryMatrix || [];
+    return categoryMatrixRaw.map((c) => ({
+      ...c,
+      checked: scaleMetric(c.checked, multiplier),
+      satisfied: scaleMetric(c.satisfied, multiplier),
+      failed: scaleMetric(c.failed, multiplier),
+      review: scaleMetric(c.review, multiplier),
+    }));
+  }, [reportsData, multiplier]);
 
   /* ---------------- Handlers ---------------- */
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setRefreshing(false);
-    setLastUpdated(formatTimestampNow());
-    setToast({ type: 'success', message: 'Analytics data refreshed.' });
-  }, []);
+    try {
+      await loadReports();
+      setToast({ type: 'success', message: 'Analytics data refreshed.' });
+    } catch (err) {
+      console.error('Failed to refresh reports', err);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadReports]);
 
   const handleExport = useCallback(() => {
     setToast({
@@ -1364,24 +1179,23 @@ export default function Reports() {
       <CategoryMatrix categories={categoryMatrix} />
 
       {/* Tender performance */}
-      <TenderPerformanceTable tenders={TENDER_PERFORMANCE} />
+      <TenderPerformanceTable tenders={tenderPerformance} />
 
       {/* Review metrics */}
-      <ReviewMetrics metrics={REVIEW_METRICS} />
+      <ReviewMetrics metrics={reviewMetrics} />
 
       {/* Recent reports log */}
       <RecentReportsLog
-        reports={RECENT_REPORTS}
+        reports={recentReports}
         onAction={handleReportAction}
       />
 
-      {/* Prototype disclaimer */}
+      {/* Analytics disclaimer */}
       <p className="flex items-start gap-1.5 rounded-md border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-500">
         <Info className="mt-0.5 h-3 w-3 flex-shrink-0" aria-hidden="true" />
-        All compliance metrics, risk scores, and trend figures shown above are
-        mock/prototype verification data generated for demonstration purposes.
-        They are decision-support analytics and do not constitute official GeM
-        scoring or legally binding determinations.
+        Compliance metrics, risk scores, and trend figures shown above are
+        decision-support analytics and do not constitute official GeM scoring or
+        legally binding determinations.
       </p>
     </div>
   );

@@ -53,7 +53,8 @@ INSTALLED_APPS = [
     'reports',
     'requirements_engine',
     'reviews',
-    'tenders'
+    'tenders',
+    'dashboard'
 ]
 
 MIDDLEWARE = [

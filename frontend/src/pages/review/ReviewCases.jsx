@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { fetchReviewQueue } from '../../services/dashboard';
 import {
   Search,
   Filter,
@@ -8,364 +9,46 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
-  UserCheck,
   UserX,
   ShieldAlert,
   FileText,
   ChevronRight,
   X,
-  ArrowUpRight,
-  MessageSquare,
   ExternalLink,
   Info,
   Layers,
 } from 'lucide-react';
 
-/* ================================================================== */
-/*  MOCK DATA                                                         */
-/* ================================================================== */
-
-const REVIEWERS = [
-  'Ananya Sharma',
-  'Rahul Verma',
-  'Priya Mehta',
-  'Vikram Singh',
-];
-
-const INITIAL_CASES = [
-  {
-    id: 'RC-2026-1042',
-    bidderName: 'Aarav Infrastructure Solutions Pvt. Ltd.',
-    bidId: 'BID-2026-0087',
-    tenderRef: 'TNDR-2026-0142',
-    tenderTitle: 'Supply & Installation of Solar Micro-Grids',
-    requirementName: 'GST Registration Certificate',
-    requirementCategory: 'Tax Compliance',
-    flagReason:
-      'GSTIN state jurisdiction code ambiguous — OCR confidence on digit 2 is 64%',
-    priority: 'critical',
-    status: 'pending',
-    assignee: null,
-    createdAt: '2026-01-09 09:41 IST',
-    updatedAt: '2026-01-09 09:41 IST',
-    dueAt: '2026-01-09 18:00 IST',
-    dueToday: true,
-    resolvedToday: false,
-    confidence: 64,
-    verificationMethod: 'AI-Assisted Extraction + Rule Check',
-    evidence: {
-      fileName: 'GST_Registration_AISPL.pdf',
-      fileSize: '428 KB',
-      uploadedAt: '2026-01-08 14:10 IST',
-    },
-    extractedValue: 'GSTIN 07AAACA1234B1Z5 — Registered State: Delhi (07?)',
-    expectedValue: 'GSTIN registered in Delhi (state code 07) matching GeM profile',
-    mismatchNote:
-      'The second digit of the GSTIN state code is ambiguously rendered. Both "7" (Delhi) and "9" (Uttar Pradesh) are plausible reads.',
-    aiExplanation:
-      'GSTIN format, registration status, minimum filing window, and legal name all conform. The only ambiguous signal is the state jurisdiction code, which was scanned at low resolution. Manual confirmation against the GeM portal vendor profile is required.',
-    recommendedAction:
-      'Verify state jurisdiction code manually against the GeM portal vendor profile. Mark Satisfied if the digit is "7"; escalate as jurisdiction mismatch if "9".',
-    auditTrail: [
-      {
-        id: 'a1',
-        event: 'Case Created',
-        actor: 'System — Confidence threshold trigger',
-        timestamp: '2026-01-09 09:41 IST',
-        type: 'info',
-      },
-      {
-        id: 'a2',
-        event: 'AI Extraction Complete — Confidence 64%',
-        actor: 'Document Intelligence v2.4',
-        timestamp: '2026-01-09 09:40 IST',
-        type: 'info',
-      },
-      {
-        id: 'a3',
-        event: 'Flagged — State jurisdiction ambiguity',
-        actor: 'Compliance Rule Engine',
-        timestamp: '2026-01-09 09:41 IST',
-        type: 'warning',
-      },
-    ],
-  },
-  {
-    id: 'RC-2026-1041',
-    bidderName: 'Nexus Systems Integrators LLP',
-    bidId: 'BID-2026-0088',
-    tenderRef: 'TNDR-2026-0142',
-    tenderTitle: 'Supply & Installation of Solar Micro-Grids',
-    requirementName: 'Income Tax Returns (FY22, FY23, FY24)',
-    requirementCategory: 'Tax Compliance',
-    flagReason:
-      'FY 2024-25 acknowledgment submitted — tender requires FY 2022-23 documentation',
-    priority: 'high',
-    status: 'in-review',
-    assignee: 'Ananya Sharma',
-    createdAt: '2026-01-09 08:22 IST',
-    updatedAt: '2026-01-09 10:14 IST',
-    dueAt: '2026-01-09 18:00 IST',
-    dueToday: true,
-    resolvedToday: false,
-    confidence: 51,
-    verificationMethod: 'AI-Assisted Extraction + Rule Check',
-    evidence: {
-      fileName: 'ITR_Combined_NexusSystems.pdf',
-      fileSize: '2.8 MB',
-      uploadedAt: '2026-01-08 15:48 IST',
-    },
-    extractedValue: 'ITR acknowledgment for FY 2024-25 submitted',
-    expectedValue: 'ITR acknowledgments for FY22, FY23, FY24',
-    mismatchNote:
-      'The submitted acknowledgement is for the wrong financial year. Tender mandates FY22-FY24 filings; bidder submitted FY24-25.',
-    aiExplanation:
-      'The document was successfully parsed as a valid ITR acknowledgement. However, the financial year field displays "2024-25" — which falls outside the tender-specified FY22-FY24 window. This is a rule failure, not an extraction failure.',
-    recommendedAction:
-      'Confirm with the bidder whether the correct documents were uploaded. If confirmed incorrect, mark Non-Compliant and notify via the GeM portal.',
-    auditTrail: [
-      {
-        id: 'a1',
-        event: 'Case Created',
-        actor: 'System — Rule check failure trigger',
-        timestamp: '2026-01-09 08:22 IST',
-        type: 'info',
-      },
-      {
-        id: 'a2',
-        event: 'AI Extraction Complete — Confidence 51%',
-        actor: 'Document Intelligence v2.4',
-        timestamp: '2026-01-09 08:21 IST',
-        type: 'info',
-      },
-      {
-        id: 'a3',
-        event: 'Assigned to Ananya Sharma',
-        actor: 'Reviewer — Auto-assignment',
-        timestamp: '2026-01-09 10:14 IST',
-        type: 'info',
-      },
-    ],
-  },
-  {
-    id: 'RC-2026-1039',
-    bidderName: 'Sunwave Renewables Pvt. Ltd.',
-    bidId: 'BID-2026-0091',
-    tenderRef: 'TNDR-2026-0142',
-    tenderTitle: 'Supply & Installation of Solar Micro-Grids',
-    requirementName: 'BIS Certification for Solar Panels',
-    requirementCategory: 'Technical',
-    flagReason: 'BIS certification expired 15-Nov-2024 — submission window open',
-    priority: 'critical',
-    status: 'pending',
-    assignee: null,
-    createdAt: '2026-01-09 07:15 IST',
-    updatedAt: '2026-01-09 07:15 IST',
-    dueAt: '2026-01-09 18:00 IST',
-    dueToday: true,
-    resolvedToday: false,
-    confidence: 87,
-    verificationMethod: 'Automated Rule Check',
-    evidence: {
-      fileName: 'BIS_Cert_Sunwave.pdf',
-      fileSize: '612 KB',
-      uploadedAt: '2026-01-08 12:22 IST',
-    },
-    extractedValue: 'BIS certificate valid till 15-Nov-2024',
-    expectedValue: 'BIS certification valid through bid submission deadline 20-Jan-2026',
-    mismatchNote:
-      'Certificate expired 66 days before the current bid submission window. Rule check categorically failed.',
-    aiExplanation:
-      'The BIS certificate was successfully parsed and the expiry date field is unambiguous. Validity ended on 15-Nov-2024, which is before the tender submission window close date of 20-Jan-2026. Rule requires validity through the entire submission window.',
-    recommendedAction:
-      'Reject requirement. Request updated BIS certification from bidder through the GeM clarification channel.',
-    auditTrail: [
-      {
-        id: 'a1',
-        event: 'Case Created',
-        actor: 'System — Rule check failure trigger',
-        timestamp: '2026-01-09 07:15 IST',
-        type: 'info',
-      },
-      {
-        id: 'a2',
-        event: 'Flagged — BIS certificate expired',
-        actor: 'Compliance Rule Engine',
-        timestamp: '2026-01-09 07:15 IST',
-        type: 'error',
-      },
-    ],
-  },
-  {
-    id: 'RC-2026-1037',
-    bidderName: 'GreenVolt Energy Systems',
-    bidId: 'BID-2026-0092',
-    tenderRef: 'TNDR-2026-0142',
-    tenderTitle: 'Supply & Installation of Solar Micro-Grids',
-    requirementName: 'Audited Financial Statements (FY22-FY24)',
-    requirementCategory: 'Financial',
-    flagReason: 'CA signature verification failed — low-resolution scan',
-    priority: 'medium',
-    status: 'pending',
-    assignee: 'Rahul Verma',
-    createdAt: '2026-01-08 17:40 IST',
-    updatedAt: '2026-01-09 09:05 IST',
-    dueAt: '2026-01-10 18:00 IST',
-    dueToday: false,
-    resolvedToday: false,
-    confidence: 74,
-    verificationMethod: 'AI-Assisted Extraction + Rule Check',
-    evidence: {
-      fileName: 'Financials_FY22-24_GreenVolt.pdf',
-      fileSize: '3.4 MB',
-      uploadedAt: '2026-01-08 17:12 IST',
-    },
-    extractedValue: 'CA signature region — low confidence (74%)',
-    expectedValue: 'CA-certified financials with verifiable signature and registration number',
-    mismatchNote:
-      'Signature legible enough for manual reading but insufficient for automated cross-check against ICAI registry.',
-    aiExplanation:
-      'All financial figures were extracted successfully. The CA signature block has sufficient contrast for human review but lacks the sharpness required for automated ICAI cross-reference. Human verification of the CA registration number is recommended.',
-    recommendedAction:
-      'Manually verify CA registration number against the ICAI public registry before marking the requirement.',
-    auditTrail: [
-      {
-        id: 'a1',
-        event: 'Case Created',
-        actor: 'System — Confidence threshold trigger',
-        timestamp: '2026-01-08 17:40 IST',
-        type: 'info',
-      },
-      {
-        id: 'a2',
-        event: 'Assigned to Rahul Verma',
-        actor: 'Reviewer — Manual assignment',
-        timestamp: '2026-01-09 09:05 IST',
-        type: 'info',
-      },
-    ],
-  },
-  {
-    id: 'RC-2026-1035',
-    bidderName: 'Helios Energy Solutions Pvt. Ltd.',
-    bidId: 'BID-2026-0089',
-    tenderRef: 'TNDR-2026-0142',
-    tenderTitle: 'Supply & Installation of Solar Micro-Grids',
-    requirementName: 'Past Experience Certificates',
-    requirementCategory: 'Experience',
-    flagReason: 'One of three work orders lacks issuing authority letterhead',
-    priority: 'low',
-    status: 'resolved',
-    assignee: 'Priya Mehta',
-    createdAt: '2026-01-08 11:20 IST',
-    updatedAt: '2026-01-08 15:42 IST',
-    dueAt: '2026-01-08 18:00 IST',
-    dueToday: false,
-    resolvedToday: true,
-    confidence: 81,
-    verificationMethod: 'Human Review',
-    evidence: {
-      fileName: 'Experience_Helios_Combined.pdf',
-      fileSize: '2.1 MB',
-      uploadedAt: '2026-01-08 10:48 IST',
-    },
-    extractedValue:
-      'Work orders: 3 detected — 2 with letterhead, 1 plain-format completion certificate',
-    expectedValue: 'Minimum 2 similar works of ≥₹2 Cr in last 5 years',
-    mismatchNote:
-      'One certificate is on plain paper without letterhead. The other two are fully compliant.',
-    aiExplanation:
-      'Two of three work orders meet the tender criterion (₹2 Cr minimum value and letterhead-authenticated). The bidder exceeds the minimum of 2 required orders, so the missing letterhead is not disqualifying.',
-    recommendedAction:
-      'Mark Satisfied — the bidder meets the minimum requirement with two qualifying orders.',
-    auditTrail: [
-      {
-        id: 'a1',
-        event: 'Case Created',
-        actor: 'System — Manual flag',
-        timestamp: '2026-01-08 11:20 IST',
-        type: 'info',
-      },
-      {
-        id: 'a2',
-        event: 'Assigned to Priya Mehta',
-        actor: 'Reviewer — Auto-assignment',
-        timestamp: '2026-01-08 11:25 IST',
-        type: 'info',
-      },
-      {
-        id: 'a3',
-        event: 'Human Decision — Marked as Satisfied',
-        actor: 'Reviewer — Priya Mehta',
-        timestamp: '2026-01-08 15:42 IST',
-        type: 'success',
-      },
-      {
-        id: 'a4',
-        event: 'Reviewer Note: Two compliant work orders meet the ₹2 Cr minimum requirement. Third certificate is non-disqualifying.',
-        actor: 'Reviewer — Priya Mehta',
-        timestamp: '2026-01-08 15:42 IST',
-        type: 'info',
-      },
-    ],
-  },
-  {
-    id: 'RC-2026-1033',
-    bidderName: 'Aurora Power Systems LLP',
-    bidId: 'BID-2026-0090',
-    tenderRef: 'TNDR-2026-0142',
-    tenderTitle: 'Supply & Installation of Solar Micro-Grids',
-    requirementName: 'GST Registration Certificate',
-    requirementCategory: 'Tax Compliance',
-    flagReason: 'Escalated — prior decision disputed by procurement authority',
-    priority: 'high',
-    status: 'escalated',
-    assignee: 'Vikram Singh',
-    createdAt: '2026-01-07 14:30 IST',
-    updatedAt: '2026-01-08 09:15 IST',
-    dueAt: '2026-01-10 18:00 IST',
-    dueToday: false,
-    resolvedToday: false,
-    confidence: 58,
-    verificationMethod: 'Hybrid Verification',
-    evidence: {
-      fileName: 'GST_Aurora_Scan.pdf',
-      fileSize: '396 KB',
-      uploadedAt: '2026-01-07 14:02 IST',
-    },
-    extractedValue: 'GSTIN partially legible — 12 of 15 characters confidently extracted',
-    expectedValue: 'Active GSTIN with ≥3 years filing history',
-    mismatchNote:
-      'Document severely degraded. Only the PAN segment of the GSTIN could be reliably extracted.',
-    aiExplanation:
-      'Extraction pipeline completed with a confidence score below the review threshold. The document quality is insufficient for automated verification. This case was previously marked Satisfied but has been escalated for re-review by a procurement officer.',
-    recommendedAction:
-      'Request a re-upload of the GST certificate from the bidder. Hold adjudication until a legible document is available.',
-    auditTrail: [
-      {
-        id: 'a1',
-        event: 'Case Created',
-        actor: 'System — Extraction failure trigger',
-        timestamp: '2026-01-07 14:30 IST',
-        type: 'info',
-      },
-      {
-        id: 'a2',
-        event: 'Human Decision — Marked as Satisfied',
-        actor: 'Reviewer — Vikram Singh',
-        timestamp: '2026-01-07 16:20 IST',
-        type: 'success',
-      },
-      {
-        id: 'a3',
-        event: 'Escalated — Decision disputed by procurement authority',
-        actor: 'Procurement Officer — Manual escalation',
-        timestamp: '2026-01-08 09:15 IST',
-        type: 'error',
-      },
-    ],
-  },
-];
+function normalizeReviewCase(item) {
+  const id = String(item?.id ?? '');
+  return {
+    id,
+    bidderName: item?.bidderName ?? item?.vendor ?? 'Unknown Bidder',
+    bidId: item?.bidId ?? '',
+    tenderRef: item?.tenderRef ?? (item?.tender ? String(item.tender) : ''),
+    tenderTitle: item?.tenderTitle ?? '',
+    requirementName: item?.requirementName ?? 'Compliance Review',
+    requirementCategory: item?.requirementCategory ?? 'General',
+    flagReason: item?.flagReason ?? item?.reason ?? '',
+    priority: item?.priority ?? item?.severity ?? 'medium',
+    status: item?.status ?? 'pending',
+    assignee: item?.assignee ?? null,
+    createdAt: item?.createdAt ?? item?.created_at ?? '',
+    updatedAt: item?.updatedAt ?? item?.created_at ?? '',
+    dueAt: item?.dueAt ?? '',
+    dueToday: Boolean(item?.dueToday),
+    resolvedToday: Boolean(item?.resolvedToday),
+    confidence: typeof item?.confidence === 'number' ? item.confidence : 0,
+    verificationMethod: item?.verificationMethod ?? 'Automated Rule Check',
+    evidence: item?.evidence ?? { fileName: '—', fileSize: '', uploadedAt: '' },
+    extractedValue: item?.extractedValue ?? '—',
+    expectedValue: item?.expectedValue ?? '—',
+    mismatchNote: item?.mismatchNote ?? item?.reason ?? '',
+    aiExplanation: item?.aiExplanation ?? '',
+    recommendedAction: item?.recommendedAction ?? '',
+    auditTrail: Array.isArray(item?.auditTrail) ? item.auditTrail : [],
+  };
+}
 
 /* ================================================================== */
 /*  CONFIG MAPS                                                       */
@@ -648,6 +331,7 @@ function FilterBar({
   onPriorityChange,
   assignee,
   onAssigneeChange,
+  reviewers = [],
   onClear,
   hasActiveFilter,
   resultCount,
@@ -742,7 +426,7 @@ function FilterBar({
           >
             <option value="all">All Reviewers</option>
             <option value="unassigned">Unassigned</option>
-            {REVIEWERS.map((name) => (
+            {reviewers.map((name) => (
               <option key={name} value={name}>
                 {name}
               </option>
@@ -978,7 +662,7 @@ function CaseTable({ cases, onInspect }) {
 /*  INSPECTION DRAWER                                                 */
 /* ================================================================== */
 
-function InspectionDrawer({ caseRecord, onClose, onAssign, onDecide }) {
+function InspectionDrawer({ caseRecord, reviewers = [], onClose, onAssign, onDecide }) {
   const [assignee, setAssignee] = useState(caseRecord.assignee ?? '');
   const [decision, setDecision] = useState('');
   const [note, setNote] = useState('');
@@ -997,13 +681,6 @@ function InspectionDrawer({ caseRecord, onClose, onAssign, onDecide }) {
       document.body.style.overflow = '';
     };
   }, [onClose]);
-
-  useEffect(() => {
-    setAssignee(caseRecord.assignee ?? '');
-    setDecision('');
-    setNote('');
-    setNoteError('');
-  }, [caseRecord]);
 
   const band = getConfidenceBand(caseRecord.confidence);
 
@@ -1299,7 +976,7 @@ function InspectionDrawer({ caseRecord, onClose, onAssign, onDecide }) {
               className="h-9 w-full cursor-pointer appearance-none rounded-md border border-slate-200 bg-white px-3 text-[13px] text-slate-900 transition-colors focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
             >
               <option value="">Unassigned</option>
-              {REVIEWERS.map((name) => (
+              {reviewers.map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
@@ -1464,22 +1141,44 @@ function InspectionDrawer({ caseRecord, onClose, onAssign, onDecide }) {
 export default function ReviewCases() {
   const [searchParams] = useSearchParams();
 
-  const [cases, setCases] = useState(() => INITIAL_CASES.map((c) => ({ ...c })));
+  const [cases, setCases] = useState([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchReviewQueue()
+      .then((data) => {
+        if (isMounted) {
+          const items = Array.isArray(data) ? data : data?.results ?? [];
+          setCases(items.map(normalizeReviewCase));
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load review queue', err);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [assigneeFilter, setAssigneeFilter] = useState('all');
   const [inspectingId, setInspectingId] = useState(null);
+  const [dismissedBidParam, setDismissedBidParam] = useState(false);
   const [toast, setToast] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  /* ---------------- Handle ?bid= query param ---------------- */
-  useEffect(() => {
-    const bidParam = searchParams.get('bid');
-    if (!bidParam) return;
-    const matched = INITIAL_CASES.find((c) => c.bidId === bidParam);
-    if (matched) setInspectingId(matched.id);
-  }, [searchParams]);
+  const bidParam = searchParams.get('bid');
+  const activeInspectingId =
+    inspectingId ??
+    (!dismissedBidParam && bidParam
+      ? cases.find((c) => c.bidId === bidParam)?.id ?? null
+      : null);
+
+  const reviewers = useMemo(
+    () => Array.from(new Set(cases.map((c) => c.assignee).filter(Boolean))),
+    [cases]
+  );
 
   /* ---------------- Toast auto-dismiss ---------------- */
   useEffect(() => {
@@ -1552,9 +1251,16 @@ export default function ReviewCases() {
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await new Promise((resolve) => setTimeout(resolve, 700));
-    setRefreshing(false);
-    setToast({ type: 'success', message: 'Review queue refreshed.' });
+    try {
+      const data = await fetchReviewQueue();
+      const items = Array.isArray(data) ? data : data?.results ?? [];
+      setCases(items.map(normalizeReviewCase));
+      setToast({ type: 'success', message: 'Review queue refreshed.' });
+    } catch (err) {
+      console.error('Failed to refresh review queue', err);
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
   const handleAssign = useCallback((caseId, assigneeName) => {
@@ -1656,10 +1362,11 @@ export default function ReviewCases() {
 
   const handleCloseDrawer = useCallback(() => {
     setInspectingId(null);
+    setDismissedBidParam(true);
   }, []);
 
-  const inspectingCase = inspectingId
-    ? cases.find((c) => c.id === inspectingId) ?? null
+  const inspectingCase = activeInspectingId
+    ? cases.find((c) => c.id === activeInspectingId) ?? null
     : null;
 
   return (
@@ -1696,6 +1403,7 @@ export default function ReviewCases() {
         onPriorityChange={setPriorityFilter}
         assignee={assigneeFilter}
         onAssigneeChange={setAssigneeFilter}
+        reviewers={reviewers}
         onClear={handleClearFilters}
         hasActiveFilter={hasActiveFilter}
         resultCount={filtered.length}
@@ -1711,7 +1419,9 @@ export default function ReviewCases() {
       {/* Inspection drawer */}
       {inspectingCase ? (
         <InspectionDrawer
+          key={inspectingCase.id}
           caseRecord={inspectingCase}
+          reviewers={reviewers}
           onClose={handleCloseDrawer}
           onAssign={handleAssign}
           onDecide={handleDecision}

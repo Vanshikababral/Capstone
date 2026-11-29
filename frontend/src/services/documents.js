@@ -32,6 +32,13 @@ export function getBidDocuments(bidId) {
   );
 }
 
+export function runBidVerification(bidId) {
+  return authenticatedRequest('/api/compliance/run/', {
+    method: 'POST',
+    body: JSON.stringify({ bid: bidId }),
+  });
+}
+
 export function uploadBidDocument({ bidId, requirementId, documentType, file }) {
   const formData = new FormData();
   formData.append('bid', bidId);

@@ -185,3 +185,11 @@ extracted_text is optional; the backend fills it using its existing PDF text
 extractor when omitted. The backend stores the structured fields and processing
 status and returns them through the document API. The frontend displays those
 results and does not import or call data-science code directly.
+
+Staff can run the supported live-bid checks after documents are uploaded with
+`POST /api/compliance/run/` and JSON body `{"bid": <bid_id>}`. This evaluates
+the bid's tender requirements against saved extraction results and creates or
+updates one compliance result per requirement. The endpoint is restricted to
+Admin, Tender Manager, and Reviewer roles. PAN, masked Aadhaar, GSTIN, and
+turnover checks validate extracted fields and formats; a COMPLIANT result does
+not mean the source document's authenticity was independently verified.
