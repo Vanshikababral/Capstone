@@ -40,27 +40,83 @@ export function loginUser(email, password) {
   });
 }
 
-export function getCurrentUser() {
+function requireAccessToken() {
   const token = getAccessToken();
   if (!token) throw new Error('You are not signed in.');
+  return token;
+}
 
-  return apiRequest('/api/auth/me/', { token });
+export function getCurrentUser() {
+  return apiRequest('/api/auth/me/', { token: requireAccessToken() });
 }
 
 export function getPendingRoleRequests() {
-  const token = getAccessToken();
-  if (!token) throw new Error('You are not signed in.');
-
-  return apiRequest('/api/auth/role-requests/', { token });
+  return apiRequest('/api/auth/role-requests/', { token: requireAccessToken() });
 }
 
 export function decideRoleRequest(userId, decision) {
-  const token = getAccessToken();
-  if (!token) throw new Error('You are not signed in.');
-
   return apiRequest(`/api/auth/role-requests/${userId}/`, {
     method: 'POST',
-    token,
+    token: requireAccessToken(),
     body: JSON.stringify({ decision }),
   });
+}
+
+export function getAdminUsers() {
+  return apiRequest('/api/auth/users/', { token: requireAccessToken() });
+}
+
+export function updateAdminUser(userId, payload) {
+  return apiRequest(`/api/auth/users/${userId}/`, {
+    method: 'PATCH',
+    token: requireAccessToken(),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getProfile() {
+  return apiRequest('/api/auth/profile/', { token: requireAccessToken() });
+}
+
+export function updateProfile(payload) {
+  return apiRequest('/api/auth/profile/', {
+    method: 'PATCH',
+    token: requireAccessToken(),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function changePassword(payload) {
+  return apiRequest('/api/auth/change-password/', {
+    method: 'POST',
+    token: requireAccessToken(),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getNotifications() {
+  return apiRequest('/api/auth/notifications/', { token: requireAccessToken() });
+}
+
+export function readSeenNotificationIds(userId) {
+  if (!userId) return [];
+  try {
+    const raw = window.localStorage.getItem(`notifications_seen:${userId}`);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeSeenNotificationIds(userId, ids) {
+  if (!userId) return;
+  try {
+    window.localStorage.setItem(
+      `notifications_seen:${userId}`,
+      JSON.stringify(ids.slice(-100))
+    );
+  } catch {
+    // Ignore storage errors in restricted browsers.
+  }
 }

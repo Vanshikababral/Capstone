@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   ClipboardCheck,
   BarChart3,
+  UserCog,
   LogOut,
   X,
   PanelLeftClose,
@@ -17,6 +18,7 @@ import { ROLE_HOME, ROLE_NAVIGATION } from '../roleAccess';
 /*  Navigation model — single source of truth for sidebar items       */
 /* ------------------------------------------------------------------ */
 const NAV_ICONS = {
+  admin: UserCog,
   dashboard: LayoutDashboard,
   tenders: FileText,
   bids: Gavel,
@@ -138,7 +140,7 @@ export default function Sidebar({
                   <NavLink
                     to={item.to}
                     onClick={onNavigate}
-                    end={item.to === '/dashboard'}
+                    end={item.to === '/dashboard' || item.to === '/super-admin'}
                     className={collapsed ? navLinkClassCollapsed : navLinkClass}
                     title={collapsed ? item.label : undefined}
                     aria-label={collapsed ? item.label : undefined}

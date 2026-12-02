@@ -1,5 +1,5 @@
 export const ROLE_HOME = {
-  ADMIN: '/dashboard',
+  ADMIN: '/super-admin',
   TENDER_MANAGER: '/tenders',
   BIDDER: '/bids',
   REVIEWER: '/review',
@@ -7,6 +7,7 @@ export const ROLE_HOME = {
 
 export const ROLE_NAVIGATION = {
   ADMIN: [
+    { to: '/super-admin', label: 'Super Admin', icon: 'admin' },
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
     { to: '/admin/role-requests', label: 'Role Requests', icon: 'review' },
     { to: '/tenders', label: 'Tenders', icon: 'tenders' },
