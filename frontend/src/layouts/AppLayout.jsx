@@ -3,7 +3,6 @@ import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
 import { clearAuthTokens, getAccessToken, getCurrentUser } from '../services/auth';
-import { ROLE_HOME } from '../roleAccess';
 import './AppLayout.css';
 
 const useMediaQuery = (query) => {
@@ -85,6 +84,21 @@ export default function AppLayout() {
   }, [navigate]);
 
   useEffect(() => {
+    const handleUserUpdated = (event) => {
+      if (event.detail) setUser(event.detail);
+    };
+    const handleCollapsedChanged = (event) => {
+      if (typeof event.detail === 'boolean') setCollapsed(event.detail);
+    };
+    window.addEventListener('auth:user-updated', handleUserUpdated);
+    window.addEventListener('layout:collapsed-changed', handleCollapsedChanged);
+    return () => {
+      window.removeEventListener('auth:user-updated', handleUserUpdated);
+      window.removeEventListener('layout:collapsed-changed', handleCollapsedChanged);
+    };
+  }, [setCollapsed]);
+
+  useEffect(() => {
     const handleKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'b') {
         event.preventDefault();
@@ -114,10 +128,6 @@ export default function AppLayout() {
     location.pathname !== '/approval-pending'
   ) {
     return <Navigate to="/approval-pending" replace />;
-  }
-
-  if (!isPendingApproval && location.pathname === '/') {
-    return <Navigate to={ROLE_HOME[user.role] || '/login'} replace />;
   }
 
   return (

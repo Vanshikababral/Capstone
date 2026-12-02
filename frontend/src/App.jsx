@@ -27,6 +27,9 @@ import RequirementDetails from './pages/compliance/RequirementDetails';
 
 import ReviewCases from './pages/review/ReviewCases';
 import Reports from './pages/reports/Reports';
+import Profile from './pages/account/Profile';
+import Settings from './pages/account/Settings';
+import Notifications from './pages/account/Notifications';
 
 function NotFound() {
   return (
@@ -84,6 +87,10 @@ export default function App() {
             path="/approval-pending"
             element={<ApprovalPending />}
           />
+
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/notifications" element={<Notifications />} />
 
           {/* Dashboard and role requests */}
           <Route

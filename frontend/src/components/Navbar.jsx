@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Menu,
@@ -10,40 +10,20 @@ import {
   LogOut,
   Settings,
 } from 'lucide-react';
+import { ROLE_HOME } from '../roleAccess';
+import {
+  getNotifications,
+  readSeenNotificationIds,
+  writeSeenNotificationIds,
+} from '../services/auth';
 
-/* ------------------------------------------------------------------ */
-/*  Mock data — swap for API-driven sources in future iterations      */
-/* ------------------------------------------------------------------ */
-const MOCK_NOTIFICATIONS = [
-  {
-    id: 'n1',
-    tone: 'amber',
-    title: 'Bid compliance review pending',
-    detail: 'GeM/2024/BID/00921 — 3 clauses flagged',
-    time: '12m ago',
-  },
-  {
-    id: 'n2',
-    tone: 'red',
-    title: 'Critical mismatch detected',
-    detail: 'Vendor GSTIN verification failed for Tender 882',
-    time: '1h ago',
-  },
-  {
-    id: 'n3',
-    tone: 'emerald',
-    title: 'Verification batch approved',
-    detail: '18 documents cleared by auto-compliance engine',
-    time: '3h ago',
-  },
-];
-
-const NOTIFICATION_COUNT = 3;
+const POLL_INTERVAL_MS = 15000;
 
 /* ------------------------------------------------------------------ */
 /*  Route → Title map (fallback when `title` prop is omitted)         */
 /* ------------------------------------------------------------------ */
 const ROUTE_TITLES = {
+  'super-admin': 'Super Admin Dashboard',
   dashboard: 'Dashboard',
   bids: 'Bids',
   verification: 'Verification Queue',
@@ -51,7 +31,30 @@ const ROUTE_TITLES = {
   analytics: 'Analytics',
   documents: 'Document Vault',
   vendors: 'Vendors',
+  profile: 'Profile',
   settings: 'Settings',
+  notifications: 'Notifications',
+};
+
+const formatRelativeTime = (iso) => {
+  if (!iso) return 'Just now';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(diffMs) || diffMs < 60000) return 'Just now';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+};
+
+const isRealtimeEnabled = () => {
+  try {
+    const saved = localStorage.getItem('al:realtime_notifications');
+    return saved === null ? true : JSON.parse(saved) !== false;
+  } catch {
+    return true;
+  }
 };
 
 const deriveTitleFromPath = (pathname) => {
@@ -97,12 +100,77 @@ const useOutsideClick = (ref, handler, enabled = true) => {
 /* ------------------------------------------------------------------ */
 export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [seenIds, setSeenIds] = useState(() => readSeenNotificationIds(user?.id));
+  const [notifLoading, setNotifLoading] = useState(false);
 
   const notifRef = useRef(null);
   const userRef = useRef(null);
+
+  const fetchLiveNotifications = useCallback(() => {
+    return getNotifications()
+      .then((data) => {
+        if (Array.isArray(data?.notifications)) {
+          setNotifications(data.notifications);
+        }
+      })
+      .catch(() => {
+        // Keep existing notifications if polling fails transiently.
+      });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id) return undefined;
+
+    getNotifications()
+      .then((data) => {
+        if (active && Array.isArray(data?.notifications)) {
+          setNotifications(data.notifications);
+        }
+      })
+      .catch(() => {});
+
+    const pollIfEnabled = () => {
+      if (isRealtimeEnabled()) fetchLiveNotifications();
+    };
+
+    const intervalId = window.setInterval(pollIfEnabled, POLL_INTERVAL_MS);
+    const handleFocus = () => pollIfEnabled();
+    const handleSync = () => {
+      setSeenIds(readSeenNotificationIds(user?.id));
+      fetchLiveNotifications();
+    };
+
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('notifications:refresh', handleSync);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('notifications:refresh', handleSync);
+    };
+  }, [user?.id, pathname, fetchLiveNotifications]);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((item) => !seenIds.includes(item.id)).length,
+    [notifications, seenIds]
+  );
+
+  const markAsRead = useCallback(
+    (idsToAdd) => {
+      setSeenIds((prev) => {
+        const merged = Array.from(new Set([...prev, ...idsToAdd]));
+        writeSeenNotificationIds(user?.id, merged);
+        return merged;
+      });
+    },
+    [user?.id]
+  );
 
   const resolvedTitle = useMemo(
     () => title ?? deriveTitleFromPath(pathname),
@@ -142,12 +210,29 @@ export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
 
   const toggleNotifications = () => {
     setUserOpen(false);
-    setNotifOpen((prev) => !prev);
+    setNotifOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        setNotifLoading(true);
+        fetchLiveNotifications().finally(() => setNotifLoading(false));
+      }
+      return next;
+    });
   };
 
   const toggleUserMenu = () => {
     setNotifOpen(false);
     setUserOpen((prev) => !prev);
+  };
+
+  const handleNotificationClick = (item) => {
+    markAsRead([item.id]);
+    setNotifOpen(false);
+    if (item.to) navigate(item.to);
+  };
+
+  const handleMarkAllRead = () => {
+    markAsRead(notifications.map((item) => item.id));
   };
 
   return (
@@ -170,7 +255,7 @@ export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
         )}
 
         <Link
-          to="/dashboard"
+          to={ROLE_HOME[user?.role] || '/dashboard'}
           className="flex items-center gap-2 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
           aria-label="BidSentinel home"
         >
@@ -229,16 +314,16 @@ export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
             aria-haspopup="menu"
             aria-expanded={notifOpen}
             aria-controls="navbar-notifications"
-            aria-label={`Notifications, ${NOTIFICATION_COUNT} unread`}
+            aria-label={`Notifications, ${unreadCount} unread`}
             className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-emerald-800 transition-colors hover:bg-emerald-50 hover:text-emerald-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
           >
             <Bell className="h-5 w-5" aria-hidden="true" />
-            {NOTIFICATION_COUNT > 0 && (
+            {unreadCount > 0 && (
               <span
                 className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-white"
                 aria-hidden="true"
               >
-                {NOTIFICATION_COUNT > 9 ? '9+' : NOTIFICATION_COUNT}
+                {unreadCount > 9 ? '9+' : unreadCount}
               </span>
             )}
           </button>
@@ -254,44 +339,76 @@ export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Notifications
                 </span>
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-600">
-                  {NOTIFICATION_COUNT} new
-                </span>
-              </div>
-
-              <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
-                {MOCK_NOTIFICATIONS.map((item) => (
-                  <li key={item.id}>
+                <div className="flex items-center gap-2">
+                  {unreadCount > 0 ? (
                     <button
                       type="button"
-                      role="menuitem"
-                      className="flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                      onClick={handleMarkAllRead}
+                      className="text-[11px] font-medium text-emerald-700 hover:underline"
                     >
-                      <span
-                        className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
-                          TONE_DOT[item.tone] ?? 'bg-slate-400'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium text-slate-800">
-                          {item.title}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11.5px] text-slate-500">
-                          {item.detail}
-                        </span>
-                      </span>
-                      <span className="flex-shrink-0 text-[10.5px] text-slate-400">
-                        {item.time}
-                      </span>
+                      Mark all read
                     </button>
-                  </li>
-                ))}
-              </ul>
+                  ) : null}
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-600">
+                    {unreadCount} unread
+                  </span>
+                </div>
+              </div>
+
+              {notifLoading && notifications.length === 0 ? (
+                <p className="px-3 py-5 text-center text-xs text-slate-500">
+                  Loading live notifications…
+                </p>
+              ) : notifications.length === 0 ? (
+                <p className="px-3 py-5 text-center text-xs text-slate-500">
+                  No recent activity notifications.
+                </p>
+              ) : (
+                <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                  {notifications.map((item) => {
+                    const isUnread = !seenIds.includes(item.id);
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleNotificationClick(item)}
+                          className={[
+                            'flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 focus:bg-slate-50 focus:outline-none',
+                            isUnread ? 'bg-emerald-50/30' : '',
+                          ].join(' ')}
+                        >
+                          <span
+                            className={`mt-1.5 h-2 w-2 flex-shrink-0 rounded-full ${
+                              TONE_DOT[item.tone] ?? 'bg-slate-400'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-slate-800">
+                              {item.title}
+                            </span>
+                            <span className="mt-0.5 block truncate text-[11.5px] text-slate-500">
+                              {item.detail}
+                            </span>
+                          </span>
+                          <span className="flex-shrink-0 text-[10.5px] text-slate-400">
+                            {formatRelativeTime(item.timestamp)}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
 
               <div className="border-t border-slate-100 bg-slate-50 px-3 py-2 text-center">
                 <button
                   type="button"
+                  onClick={() => {
+                    setNotifOpen(false);
+                    navigate('/notifications');
+                  }}
                   className="text-[12px] font-semibold text-emerald-600 transition-colors hover:text-emerald-700 focus:outline-none focus-visible:underline"
                 >
                   View all notifications
@@ -361,6 +478,10 @@ export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
                 <button
                   type="button"
                   role="menuitem"
+                  onClick={() => {
+                    setUserOpen(false);
+                    navigate('/profile');
+                  }}
                   className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-slate-700 transition-colors hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
                 >
                   <User
@@ -372,6 +493,10 @@ export default function Navbar({ onMobileMenuToggle, onSignOut, title, user }) {
                 <button
                   type="button"
                   role="menuitem"
+                  onClick={() => {
+                    setUserOpen(false);
+                    navigate('/settings');
+                  }}
                   className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-slate-700 transition-colors hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
                 >
                   <Settings
