@@ -28,6 +28,7 @@ class CustomUserManager(BaseUserManager):
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
         extra_fields.setdefault("role", "ADMIN")
+        extra_fields.setdefault("role_request_status", "APPROVED")
         extra_fields.setdefault("is_profile_complete", True)
 
         if extra_fields.get("is_staff") is not True:
@@ -56,7 +57,7 @@ class User(AbstractUser):
         APPROVED = "APPROVED", "Approved"
         REJECTED = "REJECTED", "Rejected"
 
-    username = None
+    username = None  # pyright: ignore[reportIncompatibleVariableOverride]
 
     email = models.EmailField(unique=True)
 

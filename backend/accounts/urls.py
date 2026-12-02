@@ -10,6 +10,10 @@ from .views import (
     profile_view,
     role_request_list_view,
     role_request_decision_view,
+    admin_user_list_view,
+    admin_user_update_view,
+    change_password_view,
+    notifications_view,
 )
 
 
@@ -57,6 +61,20 @@ urlpatterns = [
         name="profile"
     ),
 
+    # Change Password
+    path(
+        "change-password/",
+        change_password_view,
+        name="change-password"
+    ),
+
+    # Live Notifications Feed
+    path(
+        "notifications/",
+        notifications_view,
+        name="notifications"
+    ),
+
     # Admin: View Pending Role Requests
     path(
         "role-requests/",
@@ -69,6 +87,20 @@ urlpatterns = [
         "role-requests/<int:user_id>/",
         role_request_decision_view,
         name="role-request-decision"
+    ),
+
+    # Admin: List All Users & Summary
+    path(
+        "users/",
+        admin_user_list_view,
+        name="admin-user-list"
+    ),
+
+    # Admin: Update User Role or Active Status
+    path(
+        "users/<int:user_id>/",
+        admin_user_update_view,
+        name="admin-user-update"
     ),
 
 ]

@@ -1,5 +1,7 @@
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.conf import settings
 
@@ -30,6 +32,18 @@ def get_user_data(user):
         "role_request_status": user.role_request_status,
         "is_profile_complete": user.is_profile_complete,
     }
+
+
+def get_admin_user_data(user):
+    data = get_user_data(user)
+    data.update({
+        "is_active": user.is_active,
+        "is_staff": user.is_staff,
+        "is_superuser": user.is_superuser,
+        "date_joined": user.date_joined.isoformat() if user.date_joined else None,
+        "last_login": user.last_login.isoformat() if user.last_login else None,
+    })
+    return data
 
 
 def is_admin(user):
@@ -304,7 +318,311 @@ def role_request_decision_view(request, user_id):
     )
 
 
-# 8. USER LOGOUT
+# 8. ADMIN: LIST ALL USERS AND SUMMARY COUNTS
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def admin_user_list_view(request):
+
+    if not is_admin(request.user):
+        return Response(
+            {"error": "Only Admin can view user accounts."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    users = list(User.objects.all().order_by("-date_joined"))
+    pending_requests = sum(
+        1
+        for u in users
+        if u.role_request_status == User.RoleRequestStatus.PENDING and u.requested_role
+    )
+    approved_requests = sum(
+        1 for u in users if u.role_request_status == User.RoleRequestStatus.APPROVED
+    )
+    rejected_requests = sum(
+        1 for u in users if u.role_request_status == User.RoleRequestStatus.REJECTED
+    )
+    active_users = sum(1 for u in users if u.is_active)
+
+    return Response(
+        {
+            "summary": {
+                "total_users": len(users),
+                "active_users": active_users,
+                "inactive_users": len(users) - active_users,
+                "pending_requests": pending_requests,
+                "approved_requests": approved_requests,
+                "rejected_requests": rejected_requests,
+                "admin_count": sum(
+                    1 for u in users if u.is_superuser or u.role == User.Role.ADMIN
+                ),
+            },
+            "users": [get_admin_user_data(u) for u in users],
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# 9. ADMIN: UPDATE USER ROLE OR ACTIVE STATUS
+@api_view(["PATCH"])
+@permission_classes([IsAuthenticated])
+def admin_user_update_view(request, user_id):
+
+    if not is_admin(request.user):
+        return Response(
+            {"error": "Only Admin can update user access or roles."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    target_user = User.objects.filter(id=user_id).first()
+    if target_user is None:
+        return Response(
+            {"error": "User not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    updated_fields = []
+
+    if "role" in request.data:
+        new_role = request.data.get("role")
+        if new_role not in User.Role.values:
+            return Response(
+                {"error": f"Invalid role. Must be one of: {', '.join(User.Role.values)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target_user.id == request.user.id and new_role != User.Role.ADMIN:
+            return Response(
+                {"error": "You cannot remove your own Admin role."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target_user.role != new_role:
+            target_user.role = new_role
+            updated_fields.append("role")
+        if target_user.role_request_status == User.RoleRequestStatus.PENDING:
+            target_user.role_request_status = User.RoleRequestStatus.APPROVED
+            updated_fields.append("role_request_status")
+
+    if "is_active" in request.data:
+        is_active = request.data.get("is_active")
+        if not isinstance(is_active, bool):
+            return Response(
+                {"error": "is_active must be a boolean."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target_user.id == request.user.id and not is_active:
+            return Response(
+                {"error": "You cannot deactivate your own account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if target_user.is_active != is_active:
+            target_user.is_active = is_active
+            updated_fields.append("is_active")
+
+    if not updated_fields:
+        return Response(
+            {
+                "message": "No changes applied.",
+                "user": get_admin_user_data(target_user),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    target_user.save(update_fields=updated_fields)
+
+    return Response(
+        {
+            "message": "User access updated successfully.",
+            "user": get_admin_user_data(target_user),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# 10. CHANGE PASSWORD
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password_view(request):
+    user = request.user
+    current_password = request.data.get("current_password") or ""
+    new_password = request.data.get("new_password") or ""
+    confirm_password = request.data.get("confirm_password") or ""
+
+    if not current_password:
+        return Response(
+            {"error": "Current password is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not user.check_password(current_password):
+        return Response(
+            {"error": "Current password is incorrect."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if not new_password:
+        return Response(
+            {"error": "New password is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if new_password != confirm_password:
+        return Response(
+            {"error": "New passwords do not match."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if current_password == new_password:
+        return Response(
+            {"error": "New password must be different from your current password."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return Response(
+            {"error": " ".join(exc.messages)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.set_password(new_password)
+    user.save(update_fields=["password"])
+
+    return Response(
+        {"message": "Password updated successfully."},
+        status=status.HTTP_200_OK,
+    )
+
+
+# 11. REAL-TIME NOTIFICATIONS FEED
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def notifications_view(request):
+    from bidders.models import Bid
+    from compliance.models import ComplianceResult
+    from documents.models import BidDocument
+    from tenders.models import Tender
+
+    user = request.user
+    items = []
+
+    if is_admin(user):
+        pending_users = User.objects.filter(
+            role_request_status=User.RoleRequestStatus.PENDING,
+            requested_role__gt="",
+        ).order_by("-date_joined")[:5]
+        for pending in pending_users:
+            full_name = f"{pending.first_name} {pending.last_name}".strip() or pending.email
+            items.append({
+                "id": f"role-req-{pending.id}",
+                "tone": "amber",
+                "title": "Pending role approval",
+                "detail": f"{full_name} requested {pending.requested_role.replace('_', ' ').title()}",
+                "timestamp": pending.date_joined.isoformat() if pending.date_joined else None,
+                "to": "/super-admin",
+            })
+
+    is_staff_viewer = is_admin(user) or user.role in [
+        User.Role.TENDER_MANAGER,
+        User.Role.REVIEWER,
+    ]
+
+    if is_staff_viewer:
+        compliance_qs = ComplianceResult.objects.select_related(
+            "bid", "bid__tender", "requirement"
+        ).order_by("-updated_at")[:6]
+        doc_qs = BidDocument.objects.select_related(
+            "bid", "bid__tender"
+        ).order_by("-updated_at")[:4]
+        tender_qs = Tender.objects.order_by("-updated_at")[:4]
+    else:
+        compliance_qs = ComplianceResult.objects.filter(
+            bid__bidder=user
+        ).select_related("bid", "bid__tender", "requirement").order_by("-updated_at")[:6]
+        doc_qs = BidDocument.objects.filter(
+            bid__bidder=user
+        ).select_related("bid", "bid__tender").order_by("-updated_at")[:4]
+        tender_qs = Tender.objects.filter(
+            status=Tender.Status.PUBLISHED
+        ).order_by("-updated_at")[:4]
+
+        if user.role_request_status == User.RoleRequestStatus.APPROVED and user.requested_role:
+            items.append({
+                "id": f"role-status-{user.id}-{user.role_request_status}",
+                "tone": "emerald",
+                "title": "Role request approved",
+                "detail": f"Your {user.role.replace('_', ' ').title()} access is active.",
+                "timestamp": user.date_joined.isoformat() if user.date_joined else None,
+                "to": "/profile",
+            })
+
+    for result in compliance_qs:
+        tone = (
+            "emerald"
+            if result.status == ComplianceResult.Status.COMPLIANT
+            else "red"
+            if result.status in {ComplianceResult.Status.NON_COMPLIANT, ComplianceResult.Status.MISSING}
+            else "amber"
+        )
+        items.append({
+            "id": f"compliance-{result.id}-{result.updated_at.timestamp() if result.updated_at else 0}",
+            "tone": tone,
+            "title": f"{result.requirement.title} — {result.status.replace('_', ' ').title()}",
+            "detail": f"{result.bid.tender.reference_number} · Bid #{result.bid_id}",
+            "timestamp": result.updated_at.isoformat() if result.updated_at else None,
+            "to": f"/compliance/{result.bid_id}",
+        })
+
+    for doc in doc_qs:
+        tone = (
+            "red"
+            if doc.processing_status == BidDocument.ProcessingStatus.FAILED
+            else "emerald"
+            if doc.processing_status == BidDocument.ProcessingStatus.PROCESSED
+            else "amber"
+        )
+        items.append({
+            "id": f"doc-{doc.id}-{doc.processing_status}",
+            "tone": tone,
+            "title": f"Document {doc.processing_status.lower()}: {doc.title}",
+            "detail": f"{doc.bid.tender.reference_number} · {doc.original_filename or 'Uploaded file'}",
+            "timestamp": doc.updated_at.isoformat() if doc.updated_at else None,
+            "to": f"/bids/{doc.bid_id}",
+        })
+
+    for tender in tender_qs:
+        items.append({
+            "id": f"tender-{tender.id}-{tender.status}",
+            "tone": "emerald" if tender.status == Tender.Status.PUBLISHED else "amber",
+            "title": f"Tender {tender.status.lower()}: {tender.reference_number}",
+            "detail": tender.title,
+            "timestamp": tender.updated_at.isoformat() if tender.updated_at else None,
+            "to": f"/tenders/{tender.id}",
+        })
+
+    if is_staff_viewer:
+        for bid in Bid.objects.select_related("tender", "bidder").order_by("-submitted_at")[:3]:
+            items.append({
+                "id": f"bid-{bid.id}-{bid.status}",
+                "tone": "emerald",
+                "title": f"Bid #{bid.id} {bid.status.replace('_', ' ').lower()}",
+                "detail": f"{bid.tender.reference_number} · {bid.bidder.email}",
+                "timestamp": bid.submitted_at.isoformat() if bid.submitted_at else None,
+                "to": f"/bids/{bid.id}",
+            })
+
+    items.sort(key=lambda item: item.get("timestamp") or "", reverse=True)
+    limited = items[:15]
+
+    return Response(
+        {
+            "total": len(limited),
+            "notifications": limited,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+# 12. USER LOGOUT
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout_view(request):
