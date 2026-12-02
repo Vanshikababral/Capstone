@@ -1,8 +1,21 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, override_settings
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
-from .extraction import ExtractionContractError, extract_document
+from bidders.models import Bid
+from compliance.models import ComplianceResult
+from compliance.verification import run_bid_verification
+from requirements_engine.models import TenderRequirement
+from tenders.models import Tender
+
+from .extraction import ExtractionContractError, extract_document, process_document
+from .models import BidDocument
 
 
 class DocumentExtractionAdapterTests(SimpleTestCase):
@@ -57,3 +70,137 @@ class DocumentExtractionAdapterTests(SimpleTestCase):
 
         with self.assertRaises(ExtractionContractError):
             extract_document("gst.pdf", {"document_type": "CERTIFICATION"})
+
+
+@override_settings(DATASCIENCE_EXTRACTOR="documents.ds_adapter.extract")
+class DatascienceAdapterIntegrationTests(TestCase):
+    @staticmethod
+    def _bidder_doc_path(filename):
+        return (
+            Path(settings.BASE_DIR).parent
+            / "datascience"
+            / "data"
+            / "raw"
+            / "bidder documents"
+            / filename
+        )
+
+    def test_extract_document_runs_all_four_bidder_extractors(self):
+        cases = [
+            ("01_synthetic_pan.pdf", "PAN", "pan_format_valid", "pan_number"),
+            (
+                "02_synthetic_aadhaar_masked.pdf",
+                "AADHAAR",
+                "masked_number_detected",
+                "masked_aadhaar_number",
+            ),
+            (
+                "03_synthetic_gst.pdf",
+                "GST",
+                "gstin_format_valid",
+                "gstin",
+            ),
+            (
+                "04_synthetic_turnover_certificate.pdf",
+                "TURNOVER",
+                "turnover_records_found",
+                "annual_turnover_records",
+            ),
+        ]
+
+        for filename, doc_type, validation_key, field_key in cases:
+            pdf_path = self._bidder_doc_path(filename)
+            output = extract_document(
+                str(pdf_path),
+                {
+                    "document_kind": "bid",
+                    "document_type": "CERTIFICATION",
+                    "title": filename,
+                    "original_filename": filename,
+                    "requirement": {"document_type": doc_type},
+                },
+            )
+            result = output["extraction_result"]
+            self.assertTrue(output["extracted_text"])
+            self.assertTrue(result["validation"].get(validation_key))
+            self.assertTrue(result["extracted_fields"].get(field_key))
+            self.assertFalse(result["validation"].get("authenticity_verified", True))
+
+    def test_end_to_end_process_and_verify_synthetic_bid(self):
+        user_model = get_user_model()
+        admin = user_model.objects.create_superuser(
+            email="ds-admin@example.com",
+            password="AdminPassword123",
+            first_name="Admin",
+            last_name="User",
+        )
+        bidder = user_model.objects.create_user(
+            email="ds-bidder@example.com",
+            password="BidderPassword123",
+            first_name="Bidder",
+            last_name="User",
+            phone_number="9999999999",
+            role="BIDDER",
+        )
+        tender = Tender.objects.create(
+            title="Synthetic KYC & GST Integration",
+            reference_number="DS-INT-001",
+            description="Integration test tender",
+            department="GeM Test",
+            submission_deadline=timezone.now(),
+            status=Tender.Status.PUBLISHED,
+            created_by=admin,
+        )
+        req_pan = TenderRequirement.objects.create(
+            tender=tender,
+            title="PAN Card",
+            description="Submit PAN card",
+            document_type="PAN",
+        )
+        req_aadhaar = TenderRequirement.objects.create(
+            tender=tender,
+            title="Aadhaar Card",
+            description="Submit masked Aadhaar",
+            document_type="AADHAAR",
+        )
+        req_gst = TenderRequirement.objects.create(
+            tender=tender,
+            title="GST Registration Certificate",
+            description="Submit GST certificate",
+            document_type="GST",
+        )
+        bid = Bid.objects.create(
+            tender=tender,
+            bidder=bidder,
+            bid_amount="50000.00",
+            proposal="Synthetic sample bid",
+        )
+
+        with TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                for req, filename in [
+                    (req_pan, "01_synthetic_pan.pdf"),
+                    (req_aadhaar, "02_synthetic_aadhaar_masked.pdf"),
+                    (req_gst, "03_synthetic_gst.pdf"),
+                ]:
+                    raw_bytes = self._bidder_doc_path(filename).read_bytes()
+                    doc = BidDocument.objects.create(
+                        bid=bid,
+                        uploaded_by=bidder,
+                        document_type=BidDocument.DocumentType.CERTIFICATION,
+                        title=req.title,
+                        requirement=req,
+                        file=SimpleUploadedFile(
+                            filename, raw_bytes, content_type="application/pdf"
+                        ),
+                    )
+                    process_document(doc, "bid")
+                    doc.refresh_from_db()
+                    self.assertEqual(
+                        doc.processing_status, BidDocument.ProcessingStatus.PROCESSED
+                    )
+
+                overall_status, summary, results = run_bid_verification(bid)
+                self.assertEqual(overall_status, ComplianceResult.Status.COMPLIANT)
+                self.assertEqual(summary["compliant"], 3)
+                self.assertEqual(len(results), 3)

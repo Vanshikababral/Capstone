@@ -128,6 +128,7 @@ def process_document(document, document_kind):
                 "category": requirement.category,
                 "description": requirement.description,
                 "priority": requirement.priority,
+                "document_type": getattr(requirement, "document_type", ""),
             }
             if requirement
             else None
