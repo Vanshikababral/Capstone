@@ -1,7 +1,12 @@
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
+from tempfile import TemporaryDirectory
+
+from .models import BidderProfile, BidderSupportingDocument
 
 User = get_user_model()
 
@@ -32,7 +37,7 @@ class SuperAdminAccessTests(APITestCase):
         self.assertTrue(self.admin.is_superuser)
         self.assertTrue(self.admin.is_active)
 
-    def test_public_registration_cannot_request_admin(self):
+    def test_public_registration_creates_bidder_without_approval_request(self):
         response = self.client.post(
             reverse("register"),
             {
@@ -40,14 +45,133 @@ class SuperAdminAccessTests(APITestCase):
                 "last_name": "Doe",
                 "email": "jane@example.com",
                 "phone_number": "9999999999",
-                "password": "Password123",
-                "confirm_password": "Password123",
-                "requested_role": "ADMIN",
+                "password": "UniqueSecurePassword!42",
+                "confirm_password": "UniqueSecurePassword!42",
+                "bidder_type": "INDIVIDUAL",
             },
             format="json",
         )
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("requested_role", response.data)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        user = User.objects.get(email="jane@example.com")
+        self.assertEqual(user.role, User.Role.BIDDER)
+        self.assertEqual(user.requested_role, "")
+        self.assertEqual(user.role_request_status, User.RoleRequestStatus.APPROVED)
+        self.assertFalse(user.is_profile_complete)
+        self.assertEqual(
+            user.bidder_profile.bidder_type,
+            BidderProfile.BidderType.INDIVIDUAL,
+        )
+
+    def test_registration_rejects_duplicate_email_and_mobile(self):
+        payload = {
+            "first_name": "Jane",
+            "last_name": "Doe",
+            "email": "jane@example.com",
+            "phone_number": "9999999999",
+            "password": "UniqueSecurePassword!42",
+            "confirm_password": "UniqueSecurePassword!42",
+            "bidder_type": "INDIVIDUAL",
+        }
+        self.assertEqual(
+            self.client.post(reverse("register"), payload, format="json").status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        duplicate_email = {**payload, "email": "JANE@example.com", "phone_number": "8888888888"}
+        duplicate_phone = {**payload, "email": "other@example.com"}
+        self.assertEqual(
+            self.client.post(reverse("register"), duplicate_email, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn(
+            "phone_number",
+            self.client.post(reverse("register"), duplicate_phone, format="json").data,
+        )
+
+    def test_bidder_profile_can_save_progress_and_resume(self):
+        profile = self.bidder_profile("ORGANIZATION")
+        self.client.force_authenticate(user=self.bidder)
+
+        save_response = self.client.patch(
+            reverse("bidder-profile"),
+            {"legal_business_name": "Northstar Supplies"},
+            format="json",
+        )
+        resume_response = self.client.get(reverse("bidder-profile"))
+
+        self.assertEqual(save_response.status_code, status.HTTP_200_OK)
+        self.assertFalse(save_response.data["is_profile_complete"])
+        self.assertEqual(resume_response.data["legal_business_name"], "Northstar Supplies")
+        self.assertFalse(resume_response.data["pan_gstin_verified"])
+        self.assertFalse(profile.is_complete)
+
+    def test_organization_completion_validates_sensitive_formats_and_documents(self):
+        profile = self.bidder_profile("ORGANIZATION")
+        self.client.force_authenticate(user=self.bidder)
+        payload = {
+            "complete": "true",
+            "legal_business_name": "Northstar Supplies Pvt Ltd",
+            "business_constitution": "PRIVATE_LIMITED",
+            "pan_number": "ABCDE1234F",
+            "gst_registered": "true",
+            "gstin": "29ABCDE1234F1Z5",
+            "registered_address": "10 Procurement Road, Bengaluru",
+            "authorized_representative": "Asha Rao",
+            "representative_designation": "Director",
+            "business_registration_document": SimpleUploadedFile(
+                "registration.pdf",
+                b"%PDF-1.4 private registration",
+                content_type="application/pdf",
+            ),
+            "supporting_certificates": [
+                SimpleUploadedFile(
+                    "quality-certificate.pdf",
+                    b"%PDF-1.4 private support",
+                    content_type="application/pdf",
+                )
+            ],
+        }
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.patch(
+                    reverse("bidder-profile"),
+                    payload,
+                    format="multipart",
+                )
+                download = self.client.get(reverse("bidder-business-document"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["is_profile_complete"])
+        self.assertFalse(response.data["profile"]["pan_gstin_verified"])
+        self.assertNotIn("business_registration_document", response.data["profile"])
+        self.assertTrue(response.data["profile"]["business_registration_filename"])
+        self.assertEqual(len(response.data["profile"]["supporting_documents"]), 1)
+        self.assertEqual(download.status_code, status.HTTP_200_OK)
+        self.bidder.refresh_from_db()
+        self.assertTrue(self.bidder.is_profile_complete)
+
+    def test_individual_profile_completion_does_not_collect_organization_fields(self):
+        self.bidder_profile("INDIVIDUAL")
+        self.client.force_authenticate(user=self.bidder)
+
+        response = self.client.patch(
+            reverse("bidder-profile"),
+            {"complete": True, "confirm_individual_profile": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["is_profile_complete"])
+        self.assertEqual(response.data["profile"]["pan_number"], "")
+
+    def bidder_profile(self, bidder_type):
+        self.bidder.role = User.Role.BIDDER
+        self.bidder.save(update_fields=["role"])
+        return BidderProfile.objects.create(
+            user=self.bidder,
+            bidder_type=bidder_type,
+        )
 
     def test_non_admin_forbidden_from_admin_endpoints(self):
         self.client.force_authenticate(user=self.bidder)
@@ -132,7 +256,7 @@ class SuperAdminAccessTests(APITestCase):
         self.assertEqual(profile_res.status_code, status.HTTP_200_OK)
         self.bidder.refresh_from_db()
         self.assertEqual(self.bidder.first_name, "Updated")
-        self.assertTrue(self.bidder.is_profile_complete)
+        self.assertFalse(self.bidder.is_profile_complete)
 
         bad_pw = self.client.post(
             reverse("change-password"),

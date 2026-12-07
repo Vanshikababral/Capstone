@@ -1,9 +1,14 @@
 
+from pathlib import Path
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.conf import settings
+from django.db import IntegrityError
+from django.http import FileResponse
+from django.shortcuts import get_object_or_404
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -13,14 +18,17 @@ from rest_framework import status
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 
 from .serializers import (
+    BidderProfileSerializer,
     RegisterSerializer,
     CustomTokenObtainPairSerializer,
 )
+from .models import BidderProfile, BidderSupportingDocument
 
 User = get_user_model()
 
 
 def get_user_data(user):
+    profile = getattr(user, "bidder_profile", None)
     return {
         "id": user.id,
         "email": user.email,
@@ -30,7 +38,10 @@ def get_user_data(user):
         "role": user.role,
         "requested_role": user.requested_role,
         "role_request_status": user.role_request_status,
-        "is_profile_complete": user.is_profile_complete,
+        "bidder_type": profile.bidder_type if profile else "",
+        "is_profile_complete": bool(profile and profile.is_complete)
+        if user.role == User.Role.BIDDER
+        else user.is_profile_complete,
     }
 
 
@@ -60,18 +71,21 @@ def signup_view(request):
     serializer = RegisterSerializer(data=request.data)
 
     if serializer.is_valid():
-
-        user = serializer.save()
+        try:
+            user = serializer.save()
+        except IntegrityError:
+            return Response(
+                {"email": ["An account with these details already exists."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             send_mail(
-                "Thank you for registering!",
+                "Welcome to BidSentinel",
                 (
                     f"Hi {user.first_name},\n\n"
-                    "Thank you for registering with our "
-                    "AI Tender Compliance Platform.\n\n"
-                    f"Your requested role is: {user.requested_role}\n"
-                    "Your role request is awaiting Admin approval.\n\n"
+                    "Your bidder account has been created. Sign in to "
+                    "complete your bidder profile before submitting bids.\n\n"
                     "Regards,\n"
                     "AI Tender Compliance Platform Team"
                 ),
@@ -87,7 +101,7 @@ def signup_view(request):
 
         return Response(
             {
-                "message": "Registration successful. Please log in.",
+                "message": "Account created. Sign in to complete your bidder profile.",
                 "user": get_user_data(user),
                 "email_status": email_message,
             },
@@ -190,11 +204,17 @@ def profile_view(request):
 
             setattr(user, field, value.strip())
 
-    user.is_profile_complete = bool(
-        user.first_name.strip()
-        and user.last_name.strip()
-        and user.phone_number.strip()
-    )
+    if user.role == User.Role.BIDDER:
+        bidder_profile = getattr(user, "bidder_profile", None)
+        user.is_profile_complete = bool(
+            bidder_profile and bidder_profile.is_complete
+        )
+    else:
+        user.is_profile_complete = bool(
+            user.first_name.strip()
+            and user.last_name.strip()
+            and user.phone_number.strip()
+        )
 
     user.save()
 
@@ -204,6 +224,85 @@ def profile_view(request):
             "user": get_user_data(user),
         },
         status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def bidder_profile_view(request):
+    if request.user.role != User.Role.BIDDER:
+        return Response(
+            {"message": "Bidder profiles are available to bidder accounts."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    profile, _ = BidderProfile.objects.get_or_create(
+        user=request.user,
+        defaults={"bidder_type": ""},
+    )
+    if request.method == "GET":
+        return Response(BidderProfileSerializer(profile).data)
+
+    serializer = BidderProfileSerializer(
+        profile,
+        data=request.data,
+        partial=True,
+    )
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    profile = serializer.save()
+    request.user.refresh_from_db(fields=["is_profile_complete"])
+    return Response({
+        "message": (
+            "Profile complete. You can now submit bids."
+            if profile.is_complete
+            else "Progress saved. Your bidder profile is still incomplete."
+        ),
+        "profile": BidderProfileSerializer(profile).data,
+        "is_profile_complete": profile.is_complete,
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def bidder_business_document_view(request):
+    if request.user.role != User.Role.BIDDER:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+    profile = get_object_or_404(BidderProfile, user=request.user)
+    if not profile.business_registration_document:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+
+    file_handle = profile.business_registration_document.open("rb")
+    return FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=Path(profile.business_registration_document.name).name,
+        content_type="application/octet-stream",
+    )
+
+
+@api_view(["GET", "DELETE"])
+@permission_classes([IsAuthenticated])
+def bidder_supporting_document_view(request, document_id):
+    if request.user.role != User.Role.BIDDER:
+        return Response(status=status.HTTP_404_NOT_FOUND)
+    document = get_object_or_404(
+        BidderSupportingDocument.objects.select_related("profile"),
+        pk=document_id,
+        profile__user=request.user,
+    )
+    if request.method == "DELETE":
+        document.file.delete(save=False)
+        document.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    file_handle = document.file.open("rb")
+    return FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=document.original_filename,
+        content_type="application/octet-stream",
     )
 
 

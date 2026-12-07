@@ -38,6 +38,7 @@ export default function TenderDetailsLive({ publicMode = false }) {
     requirements: [],
     documents: [],
     role: '',
+    profileComplete: false,
     existingBidId: null,
     error: '',
   });
@@ -84,6 +85,7 @@ export default function TenderDetailsLive({ publicMode = false }) {
             requirements: Array.isArray(requirements) ? requirements : [],
             documents: Array.isArray(documents) ? documents : [],
             role: user?.role || '',
+            profileComplete: Boolean(user?.is_profile_complete),
             existingBidId,
             error: '',
           });
@@ -97,6 +99,7 @@ export default function TenderDetailsLive({ publicMode = false }) {
             requirements: [],
             documents: [],
             role: '',
+            profileComplete: false,
             existingBidId: null,
             error: getApiErrorMessage(requestError),
           });
@@ -138,6 +141,12 @@ export default function TenderDetailsLive({ publicMode = false }) {
 
   async function handleStartOrOpenBid() {
     if (!tender) return;
+    if (result.role === 'BIDDER' && !result.profileComplete) {
+      navigate(
+        `/bidder-profile?next=${encodeURIComponent(`/public/tenders/${id}`)}`
+      );
+      return;
+    }
     if (result.existingBidId) {
       navigate(`/bids/${result.existingBidId}/upload`);
       return;
@@ -230,6 +239,8 @@ export default function TenderDetailsLive({ publicMode = false }) {
               >
                 {startingBid
                   ? 'Opening…'
+                    : !result.profileComplete
+                    ? 'Complete Profile to Bid'
                   : result.existingBidId
                   ? 'Open My Bid & Upload'
                   : 'Start Bid & Upload Documents'}

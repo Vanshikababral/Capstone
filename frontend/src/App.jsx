@@ -31,6 +31,8 @@ import Profile from './pages/account/Profile';
 import Settings from './pages/account/Settings';
 import Notifications from './pages/account/Notifications';
 import PublicTenderDiscovery from './pages/tenders/PublicTenderDiscovery';
+import BidderProfileWizard from './pages/auth/BidderProfileWizard';
+import BidderProfileGuard from './BidderProfileGuard';
 
 function NotFound() {
   return (
@@ -92,6 +94,7 @@ export default function App() {
           />
 
           <Route path="/profile" element={<Profile />} />
+          <Route path="/bidder-profile" element={<BidderProfileWizard />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/notifications" element={<Notifications />} />
 
@@ -139,11 +142,13 @@ export default function App() {
               <RoleGuard allowedRoles={ROLE_PERMISSIONS.bids} />
             }
           >
-            <Route path="/bids" element={<Bids />} />
-            <Route path="/bids/:id" element={<BidDetails />} />
+            <Route element={<BidderProfileGuard />}>
+              <Route path="/bids" element={<Bids />} />
+              <Route path="/bids/:id" element={<BidDetails />} />
 
-            <Route element={<RoleGuard allowedRoles={['BIDDER']} />}>
-              <Route path="/bids/:id/upload" element={<UploadDocuments />} />
+              <Route element={<RoleGuard allowedRoles={['BIDDER']} />}>
+                <Route path="/bids/:id/upload" element={<UploadDocuments />} />
+              </Route>
             </Route>
           </Route>
 

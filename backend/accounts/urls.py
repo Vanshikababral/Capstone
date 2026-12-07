@@ -14,6 +14,9 @@ from .views import (
     admin_user_update_view,
     change_password_view,
     notifications_view,
+    bidder_profile_view,
+    bidder_business_document_view,
+    bidder_supporting_document_view,
 )
 
 
@@ -59,6 +62,22 @@ urlpatterns = [
         "profile/",
         profile_view,
         name="profile"
+    ),
+
+    path(
+        "bidder-profile/",
+        bidder_profile_view,
+        name="bidder-profile",
+    ),
+    path(
+        "bidder-profile/business-document/",
+        bidder_business_document_view,
+        name="bidder-business-document",
+    ),
+    path(
+        "bidder-profile/supporting-documents/<int:document_id>/",
+        bidder_supporting_document_view,
+        name="bidder-supporting-document",
     ),
 
     # Change Password
