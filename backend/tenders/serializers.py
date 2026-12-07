@@ -61,3 +61,20 @@ class TenderSerializer(serializers.ModelSerializer):
             })
 
         return data
+
+
+class PublicTenderSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Tender
+        fields = [
+            "id",
+            "title",
+            "reference_number",
+            "description",
+            "department",
+            "category",
+            "estimated_value",
+            "published_at",
+            "submission_deadline",
+            "status",
+        ]

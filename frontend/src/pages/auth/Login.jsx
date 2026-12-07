@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../../services/api';
 import {
   clearAuthTokens,
@@ -75,6 +75,8 @@ const BRAND_HIGHLIGHTS = [
 /* ------------------------------------------------------------------ */
 export default function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = searchParams.get('next');
 
   const [form, setForm] = useState({
     email: '',
@@ -157,7 +159,11 @@ export default function Login() {
         if (user.role_request_status === 'PENDING' && user.requested_role) {
           navigate('/approval-pending');
         } else {
-          navigate(ROLE_HOME[user.role] || '/login');
+          const safeNextPath =
+            nextPath?.startsWith('/') && !nextPath.startsWith('//')
+              ? nextPath
+              : ROLE_HOME[user.role] || '/login';
+          navigate(safeNextPath, { replace: true });
         }
       } catch (error) {
         clearAuthTokens();
@@ -169,7 +175,7 @@ export default function Login() {
         setIsSubmitting(false);
       }
     },
-    [form.email, form.password, form.remember, navigate]
+    [form.email, form.password, form.remember, navigate, nextPath]
   );
 
   /* ---------------- Prevent double submit ---------------- */

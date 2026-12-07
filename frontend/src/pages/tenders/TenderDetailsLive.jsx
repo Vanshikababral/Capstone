@@ -2,9 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, FileText, FolderOpen } from 'lucide-react';
 import { getApiErrorMessage } from '../../services/api';
-import { getCurrentUser } from '../../services/auth';
-import { createBid, getBids, getTenderRequirements } from '../../services/documents';
-import { getTender } from '../../services/tenders';
+import { getAccessToken, getCurrentUser } from '../../services/auth';
+import {
+  createBid,
+  getBids,
+  getPublicTenderDocuments,
+  getPublicTenderRequirements,
+  getTenderRequirements,
+} from '../../services/documents';
+import { getPublicTender, getTender } from '../../services/tenders';
 
 const STATUS_LABELS = {
   DRAFT: 'Draft',
@@ -23,13 +29,14 @@ function formatDate(value) {
       });
 }
 
-export default function TenderDetailsLive() {
+export default function TenderDetailsLive({ publicMode = false }) {
   const { id } = useParams();
   const navigate = useNavigate();
   const [result, setResult] = useState({
     id: null,
     tender: null,
     requirements: [],
+    documents: [],
     role: '',
     existingBidId: null,
     error: '',
@@ -40,8 +47,26 @@ export default function TenderDetailsLive() {
   useEffect(() => {
     let active = true;
 
-    Promise.all([getTender(id), getTenderRequirements(id), getCurrentUser()])
-      .then(async ([tender, requirements, user]) => {
+    const tenderRequest = publicMode ? getPublicTender(id) : getTender(id);
+    const requirementsRequest = publicMode
+      ? getPublicTenderRequirements(id)
+      : getTenderRequirements(id);
+    const documentsRequest = publicMode
+      ? getPublicTenderDocuments(id)
+      : Promise.resolve([]);
+    const userRequest = publicMode
+      ? getAccessToken()
+        ? getCurrentUser().catch(() => null)
+        : Promise.resolve(null)
+      : getCurrentUser();
+
+    Promise.all([
+      tenderRequest,
+      requirementsRequest,
+      documentsRequest,
+      userRequest,
+    ])
+      .then(async ([tender, requirements, documents, user]) => {
         let existingBidId = null;
         if (user?.role === 'BIDDER') {
           try {
@@ -57,6 +82,7 @@ export default function TenderDetailsLive() {
             id,
             tender,
             requirements: Array.isArray(requirements) ? requirements : [],
+            documents: Array.isArray(documents) ? documents : [],
             role: user?.role || '',
             existingBidId,
             error: '',
@@ -69,6 +95,7 @@ export default function TenderDetailsLive() {
             id,
             tender: null,
             requirements: [],
+            documents: [],
             role: '',
             existingBidId: null,
             error: getApiErrorMessage(requestError),
@@ -79,7 +106,7 @@ export default function TenderDetailsLive() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, publicMode]);
 
   const loading = result.id !== id;
   const tender = loading ? null : result.tender;
@@ -87,6 +114,7 @@ export default function TenderDetailsLive() {
     () => (loading ? [] : result.requirements),
     [loading, result.requirements]
   );
+  const documents = loading ? [] : result.documents;
   const error = loading ? '' : result.error;
 
   const coverGroups = useMemo(() => {
@@ -130,7 +158,7 @@ export default function TenderDetailsLive() {
 
   return (
     <section className="mx-auto w-full max-w-4xl p-5 sm:p-8">
-      <Link to="/tenders" className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
+      <Link to={publicMode ? '/' : '/tenders'} className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to tenders
       </Link>
@@ -176,10 +204,10 @@ export default function TenderDetailsLive() {
               <dt className="text-xs font-semibold uppercase text-slate-500">Published</dt>
               <dd className="mt-1 text-sm text-slate-900">{formatDate(tender.published_at)}</dd>
             </div>
-            <div>
+            {!publicMode ? <div>
               <dt className="text-xs font-semibold uppercase text-slate-500">Created by</dt>
               <dd className="mt-1 text-sm text-slate-900">{tender.created_by_email || '—'}</dd>
-            </div>
+            </div> : null}
           </dl>
 
           {result.role === 'BIDDER' && tender.status === 'PUBLISHED' ? (
@@ -207,6 +235,29 @@ export default function TenderDetailsLive() {
                   : 'Start Bid & Upload Documents'}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
+            </div>
+          ) : null}
+
+          {publicMode && !result.role && tender.status === 'PUBLISHED' ? (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Ready to submit a bid?</p>
+                <p className="mt-0.5 text-xs text-slate-600">Sign in or register as a bidder to continue.</p>
+              </div>
+              <div className="flex gap-2">
+                <Link
+                  to={`/login?next=${encodeURIComponent(`/public/tenders/${id}`)}`}
+                  className="inline-flex h-9 items-center rounded-md bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800"
+                >
+                  Sign in to bid
+                </Link>
+                <Link
+                  to="/register"
+                  className="inline-flex h-9 items-center rounded-md border border-emerald-700 px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  Register
+                </Link>
+              </div>
             </div>
           ) : null}
 
@@ -267,6 +318,35 @@ export default function TenderDetailsLive() {
               </div>
             )}
           </section>
+
+          {publicMode ? (
+            <section className="mt-7" aria-label="Public tender documents">
+              <h2 className="text-base font-semibold text-slate-900">
+                Public tender documents ({documents.length})
+              </h2>
+              {documents.length === 0 ? (
+                <p className="mt-2 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">
+                  No public files have been attached to this tender.
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                  {documents.map((document) => (
+                    <li key={document.id} className="px-4 py-3">
+                      <a
+                        href={document.file}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 text-sm font-medium text-emerald-800 hover:underline"
+                      >
+                        <FileText className="h-4 w-4" aria-hidden="true" />
+                        {document.title || document.original_filename}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
         </>
       ) : null}
     </section>

@@ -47,12 +47,14 @@ class TenderDocumentAdmin(admin.ModelAdmin):
         "id",
         "title",
         "tender",
+        "is_public",
         "uploaded_by",
         "processing_status",
         "uploaded_at",
     )
 
     list_filter = (
+        "is_public",
         "processing_status",
         "uploaded_at",
     )

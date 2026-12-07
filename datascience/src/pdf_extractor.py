@@ -1,12 +1,8 @@
 from pathlib import Path
-import fitz
+import pymupdf as fitz
 import pytesseract
 from PIL import Image
 import pytesseract
-
-pytesseract.pytesseract.tesseract_cmd = (
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-)
 
 def extract_text_from_pdf(pdf_path):
     pdf_path = Path(pdf_path)

@@ -33,6 +33,18 @@ export function getTenderRequirements(tenderId) {
   );
 }
 
+export function getPublicTenderRequirements(tenderId) {
+  return apiRequest(
+    `/api/requirements/?tender=${encodeURIComponent(tenderId)}`
+  );
+}
+
+export function getPublicTenderDocuments(tenderId) {
+  return apiRequest(
+    `/api/documents/tenders/?tender=${encodeURIComponent(tenderId)}`
+  );
+}
+
 export function getBidDocuments(bidId) {
   return authenticatedRequest(
     `/api/documents/?bid=${encodeURIComponent(bidId)}`

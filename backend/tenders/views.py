@@ -1,12 +1,13 @@
 
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.db.models import Q
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework import status
 from .models import Tender
-from .serializers import TenderSerializer
+from .serializers import PublicTenderSerializer, TenderSerializer
 
 
 def is_tender_authority(user):
@@ -15,16 +16,45 @@ def is_tender_authority(user):
     )
 
 
+def public_tenders():
+    return Tender.objects.filter(
+        status=Tender.Status.PUBLISHED,
+        published_at__isnull=False,
+    )
+
+
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticatedOrReadOnly])
 def tender_list_create(request):
     if request.method == "GET":
-        if is_tender_authority(request.user):
+        is_public_visitor = not request.user.is_authenticated
+        if is_public_visitor:
+            tenders = public_tenders()
+        elif is_tender_authority(request.user):
             tenders = Tender.objects.all()
         else:
             tenders = Tender.objects.exclude(status=Tender.Status.DRAFT)
 
-        serializer = TenderSerializer(tenders, many=True)
+        search = request.query_params.get("search", "").strip()
+        if search:
+            tenders = tenders.filter(
+                Q(reference_number__icontains=search)
+                | Q(title__icontains=search)
+                | Q(department__icontains=search)
+                | Q(category__icontains=search)
+                | Q(description__icontains=search)
+            )
+
+        category = request.query_params.get("category")
+        if category:
+            tenders = tenders.filter(category__iexact=category.strip())
+
+        department = request.query_params.get("department")
+        if department:
+            tenders = tenders.filter(department__iexact=department.strip())
+
+        serializer_class = PublicTenderSerializer if is_public_visitor else TenderSerializer
+        serializer = serializer_class(tenders, many=True)
         return Response(serializer.data)
 
     if not is_tender_authority(request.user):
@@ -54,11 +84,15 @@ def tender_list_create(request):
 
 
 @api_view(["GET", "PUT", "PATCH"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticatedOrReadOnly])
 def tender_detail(request, pk):
     tender = get_object_or_404(Tender, pk=pk)
 
     if request.method == "GET":
+        if not request.user.is_authenticated:
+            tender = get_object_or_404(public_tenders(), pk=pk)
+            return Response(PublicTenderSerializer(tender).data)
+
         if (
             tender.status == Tender.Status.DRAFT
             and not is_tender_authority(request.user)

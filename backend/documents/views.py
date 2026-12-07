@@ -3,13 +3,17 @@ from django.conf import settings
 from django.shortcuts import get_object_or_404
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework import status
 
 from bidders.models import Bid
 from .models import BidDocument, TenderDocument
-from .serializers import BidDocumentSerializer, TenderDocumentSerializer
+from .serializers import (
+    BidDocumentSerializer,
+    PublicTenderDocumentSerializer,
+    TenderDocumentSerializer,
+)
 from .extraction import process_document
 
 
@@ -154,22 +158,25 @@ def document_detail(request, pk):
 
 def can_manage_tender_documents(user):
     return (
-        user.is_superuser
-        or user.role in ["ADMIN", "TENDER_MANAGER"]
+        user.is_authenticated
+        and (user.is_superuser or user.role in ["ADMIN", "TENDER_MANAGER"])
     )
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticatedOrReadOnly])
 def tender_document_list_create(request):
 
     if request.method == "GET":
 
-        if can_manage_tender_documents(request.user):
+        is_manager = can_manage_tender_documents(request.user)
+        if is_manager:
             documents = TenderDocument.objects.all()
         else:
             documents = TenderDocument.objects.filter(
-                tender__status="PUBLISHED"
+                is_public=True,
+                tender__status="PUBLISHED",
+                tender__published_at__isnull=False,
             )
 
         tender_id = request.query_params.get("tender")
@@ -177,7 +184,12 @@ def tender_document_list_create(request):
         if tender_id:
             documents = documents.filter(tender_id=tender_id)
 
-        serializer = TenderDocumentSerializer(
+        serializer_class = (
+            TenderDocumentSerializer
+            if is_manager
+            else PublicTenderDocumentSerializer
+        )
+        serializer = serializer_class(
             documents,
             many=True,
             context={"request": request}
@@ -221,7 +233,7 @@ def tender_document_list_create(request):
 
 
 @api_view(["GET"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticatedOrReadOnly])
 def tender_document_detail(request, pk):
 
     document = get_object_or_404(
@@ -229,16 +241,21 @@ def tender_document_detail(request, pk):
         pk=pk
     )
 
-    if (
-        not can_manage_tender_documents(request.user)
-        and document.tender.status != "PUBLISHED"
+    is_manager = can_manage_tender_documents(request.user)
+    if not is_manager and not (
+        document.is_public
+        and document.tender.status == "PUBLISHED"
+        and document.tender.published_at is not None
     ):
         return Response(
-            {"error": "You do not have permission to view this document."},
-            status=status.HTTP_403_FORBIDDEN
+            {"error": "This tender document is not publicly available."},
+            status=status.HTTP_404_NOT_FOUND,
         )
 
-    serializer = TenderDocumentSerializer(
+    serializer_class = (
+        TenderDocumentSerializer if is_manager else PublicTenderDocumentSerializer
+    )
+    serializer = serializer_class(
         document,
         context={"request": request}
     )

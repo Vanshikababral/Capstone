@@ -119,6 +119,7 @@ class TenderDocumentSerializer(serializers.ModelSerializer):
             "title",
             "file",
             "original_filename",
+            "is_public",
             "extracted_text",
             "extraction_result",
             "processing_error",
@@ -138,7 +139,26 @@ class TenderDocumentSerializer(serializers.ModelSerializer):
             "processing_error",
             "processing_status",
             "uploaded_at",
-            "updated_at"
+            "updated_at",
+        ]
+
+
+class PublicTenderDocumentSerializer(serializers.ModelSerializer):
+    tender_reference = serializers.CharField(
+        source="tender.reference_number",
+        read_only=True,
+    )
+
+    class Meta:
+        model = TenderDocument
+        fields = [
+            "id",
+            "tender",
+            "tender_reference",
+            "title",
+            "file",
+            "original_filename",
+            "uploaded_at",
         ]
 
     def validate_title(self, value):
