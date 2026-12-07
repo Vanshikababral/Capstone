@@ -163,7 +163,11 @@ export default function Login() {
             nextPath?.startsWith('/') && !nextPath.startsWith('//')
               ? nextPath
               : ROLE_HOME[user.role] || '/login';
-          navigate(safeNextPath, { replace: true });
+          const nextRoute =
+            user.role === 'BIDDER' && !user.is_profile_complete
+              ? `/bidder-profile?next=${encodeURIComponent(safeNextPath)}`
+              : safeNextPath;
+          navigate(nextRoute, { replace: true });
         }
       } catch (error) {
         clearAuthTokens();

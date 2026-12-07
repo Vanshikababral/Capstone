@@ -38,6 +38,16 @@ def bid_list_create(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    bidder_profile = getattr(request.user, "bidder_profile", None)
+    if bidder_profile is None or not bidder_profile.is_complete:
+        return Response(
+            {
+                "code": "bidder_profile_incomplete",
+                "message": "Complete your bidder profile before submitting a bid.",
+            },
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     serializer = BidSerializer(data=request.data)
 
     if serializer.is_valid():

@@ -86,6 +86,27 @@ export function updateProfile(payload) {
   });
 }
 
+export function getBidderProfile() {
+  return apiRequest('/api/auth/bidder-profile/', {
+    token: requireAccessToken(),
+  });
+}
+
+export function updateBidderProfile(payload) {
+  return apiRequest('/api/auth/bidder-profile/', {
+    method: 'PATCH',
+    token: requireAccessToken(),
+    body: payload,
+  });
+}
+
+export function deleteSupportingCertificate(documentId) {
+  return apiRequest(
+    `/api/auth/bidder-profile/supporting-documents/${encodeURIComponent(documentId)}/`,
+    { method: 'DELETE', token: requireAccessToken() }
+  );
+}
+
 export function changePassword(payload) {
   return apiRequest('/api/auth/change-password/', {
     method: 'POST',
