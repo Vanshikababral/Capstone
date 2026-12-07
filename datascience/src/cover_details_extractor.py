@@ -3,16 +3,11 @@ import json
 import re
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 import numpy as np
 import pytesseract
 from PIL import Image
 from pytesseract import Output
-
-pytesseract.pytesseract.tesseract_cmd = (
-    r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-)
-
 
 def clean_text(text):
     return re.sub(r"\s+", " ", text or "").strip()

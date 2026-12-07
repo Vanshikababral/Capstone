@@ -1,5 +1,5 @@
 
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { ShieldAlert, ArrowRight } from 'lucide-react';
 
 import AppLayout from './layouts/AppLayout';
@@ -30,6 +30,7 @@ import Reports from './pages/reports/Reports';
 import Profile from './pages/account/Profile';
 import Settings from './pages/account/Settings';
 import Notifications from './pages/account/Notifications';
+import PublicTenderDiscovery from './pages/tenders/PublicTenderDiscovery';
 
 function NotFound() {
   return (
@@ -72,9 +73,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-
-        {/* Default page: Login */}
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<PublicTenderDiscovery />} />
+        <Route
+          path="/public/tenders/:id"
+          element={<TenderDetails publicMode />}
+        />
 
         {/* Authentication pages */}
         <Route path="/login" element={<Login />} />

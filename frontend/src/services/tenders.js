@@ -12,6 +12,14 @@ export function getTenders() {
   return authenticatedRequest('/api/tenders/');
 }
 
+export function getPublicTenders() {
+  return apiRequest('/api/tenders/');
+}
+
+export function getPublicTender(id) {
+  return apiRequest(`/api/tenders/${encodeURIComponent(id)}/`);
+}
+
 export function getTender(id) {
   return authenticatedRequest(`/api/tenders/${id}/`);
 }

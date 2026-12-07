@@ -2,7 +2,7 @@
 from django.shortcuts import get_object_or_404
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -17,16 +17,23 @@ def can_manage_requirements(user):
     ]
 
 
+def public_requirements():
+    return TenderRequirement.objects.filter(
+        tender__status="PUBLISHED",
+        tender__published_at__isnull=False,
+    )
+
+
 @api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticatedOrReadOnly])
 def requirement_list_create(request):
 
     if request.method == "GET":
         tender_id = request.query_params.get("tender")
 
-        requirements = TenderRequirement.objects.select_related(
-            "tender"
-        ).all()
+        requirements = TenderRequirement.objects.select_related("tender")
+        if not request.user.is_authenticated:
+            requirements = public_requirements().select_related("tender")
 
         if tender_id:
             requirements = requirements.filter(tender_id=tender_id)
@@ -61,7 +68,7 @@ def requirement_list_create(request):
 
 
 @api_view(["GET", "PUT", "PATCH", "DELETE"])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticatedOrReadOnly])
 def requirement_detail(request, pk):
 
     requirement = get_object_or_404(
@@ -70,6 +77,8 @@ def requirement_detail(request, pk):
     )
 
     if request.method == "GET":
+        if not request.user.is_authenticated:
+            requirement = get_object_or_404(public_requirements(), pk=pk)
         serializer = TenderRequirementSerializer(requirement)
         return Response(serializer.data)
 

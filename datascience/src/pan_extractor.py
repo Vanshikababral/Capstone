@@ -1,7 +1,11 @@
 import json
 import re
 from pathlib import Path
-from pdf_extractor import extract_text_from_pdf
+
+try:
+    from src.pdf_extractor import extract_text_from_pdf
+except ImportError:
+    from pdf_extractor import extract_text_from_pdf
 
 
 PAN_PATTERN = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")

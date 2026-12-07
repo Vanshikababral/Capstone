@@ -115,6 +115,8 @@ class TenderDocument(models.Model):
         blank=True
     )
 
+    is_public = models.BooleanField(default=False, db_index=True)
+
     extracted_text = models.TextField(blank=True)
 
     extraction_result = models.JSONField(default=dict, blank=True)

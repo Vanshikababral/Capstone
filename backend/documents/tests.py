@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from bidders.models import Bid
 from compliance.models import ComplianceResult
@@ -15,7 +16,7 @@ from requirements_engine.models import TenderRequirement
 from tenders.models import Tender
 
 from .extraction import ExtractionContractError, extract_document, process_document
-from .models import BidDocument
+from .models import BidDocument, TenderDocument
 
 
 class DocumentExtractionAdapterTests(SimpleTestCase):
@@ -204,3 +205,87 @@ class DatascienceAdapterIntegrationTests(TestCase):
                 self.assertEqual(overall_status, ComplianceResult.Status.COMPLIANT)
                 self.assertEqual(summary["compliant"], 3)
                 self.assertEqual(len(results), 3)
+
+
+class PublicTenderDocumentAPITests(TestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser(
+            email="documents-admin@example.test",
+            password="test-password",
+            first_name="Documents",
+            last_name="Admin",
+        )
+        self.tender = Tender.objects.create(
+            title="Public tender documents",
+            reference_number="PUBLIC-DOC-001",
+            description="Public document API test",
+            department="Test department",
+            submission_deadline=timezone.now() + timezone.timedelta(days=10),
+            status=Tender.Status.PUBLISHED,
+            published_at=timezone.now(),
+            created_by=self.admin,
+        )
+        self.public_document = TenderDocument.objects.create(
+            tender=self.tender,
+            uploaded_by=self.admin,
+            title="Public specification",
+            file="tender_documents/public-specification.pdf",
+            is_public=True,
+            extracted_text="Internal extracted text",
+            extraction_result={"private": "data"},
+        )
+        self.private_document = TenderDocument.objects.create(
+            tender=self.tender,
+            uploaded_by=self.admin,
+            title="Confidential attachment",
+            file="tender_documents/confidential.pdf",
+            is_public=False,
+        )
+        self.client = APIClient()
+
+    def test_anonymous_can_only_read_public_documents_and_safe_fields(self):
+        response = self.client.get(
+            "/api/documents/tenders/",
+            {"tender": self.tender.id},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], self.public_document.id)
+        self.assertNotIn("uploaded_by_email", response.data[0])
+        self.assertNotIn("extracted_text", response.data[0])
+        self.assertNotIn("extraction_result", response.data[0])
+
+    def test_private_tender_document_and_bid_documents_are_not_public(self):
+        detail_response = self.client.get(
+            f"/api/documents/tenders/{self.private_document.id}/"
+        )
+        bidder_documents_response = self.client.get("/api/documents/")
+
+        self.assertEqual(detail_response.status_code, 404)
+        self.assertEqual(bidder_documents_response.status_code, 401)
+
+    @patch("documents.views.process_document")
+    def test_tender_manager_can_explicitly_publish_an_attachment(self, process):
+        self.client.force_authenticate(self.admin)
+
+        with TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    "/api/documents/tenders/",
+                    {
+                        "tender": self.tender.id,
+                        "title": "Published tender file",
+                        "file": SimpleUploadedFile(
+                            "public-tender-file.pdf",
+                            b"%PDF-1.4 test",
+                            content_type="application/pdf",
+                        ),
+                        "is_public": True,
+                    },
+                    format="multipart",
+                )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(response.data["is_public"])
+        process.assert_called_once()
